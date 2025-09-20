@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Customer {
+  id              Int                   @id @default(autoincrement())
+  name            String
+  surname         String
+  passport_number String                @unique
+  phone_number    String?
+  email           String?
+  image_path      String?
+  creation_date   DateTime              @default(now())
+  updated_at      DateTime?             @updatedAt
+  deleted_at      DateTime?
+  reservations    ReservationCustomer[]
+}
+
+model Trip {
+  id              Int           @id @default(autoincrement())
+  location        String
+  departure_date  DateTime
+  return_date     DateTime?
+  price           Float
+  passenger_count Int
+  available_seats Int
+  photo_path      String?
+  description     String?
+  status          String        @default("active")
+  season          String?       // Hijri year for the season
+  creation_date   DateTime      @default(now())
+  updated_at      DateTime?     @updatedAt
+  deleted_at      DateTime?
+  food_options    String?
+  room_types      String?
+  costs           Cost[]
+  reservations    Reservation[]
+}
+
+model Reservation {
+  id                        Int                   @id @default(autoincrement())
+  trip_id                   Int
+  reservation_date          DateTime              @default(now())
+  adjusted_price            Float
+  payment_type              String
+  payment_status            String                @default("pending")
+  status                    String                @default("active")
+  notes                     String?
+  food_option               String?
+  initial_payment           Float?
+  retail_payment_amount     Float?
+  retail_payment_start_date DateTime?
+  room_type                 Int?
+  updated_at                DateTime?             @updatedAt
+  deleted_at                DateTime?
+  payments                  Payment[]
+  trip                      Trip                  @relation(fields: [trip_id], references: [id], onDelete: Cascade)
+  customers                 ReservationCustomer[]
+  scheduled_payments        ScheduledPayment[]
+}
+
+model ReservationCustomer {
+  reservation_id Int
+  customer_id    Int
+  customer       Customer    @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+  reservation    Reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
+
+  @@id([reservation_id, customer_id])
+}
+
+model Payment {
+  id                   Int         @id @default(autoincrement())
+  reservation_id       Int
+  amount               Float
+  payment_method       String
+  payment_date         DateTime    @default(now())
+  reference_number     String?
+  recipe_number        String?     // Recipe number for display in receipts
+  notes                String?
+  verification_status  String      @default("pending")
+  scheduled_payment_id Int?
+  updated_at           DateTime?   @updatedAt
+  deleted_at           DateTime?
+  reservation          Reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
+}
+
+model ScheduledPayment {
+  id             Int         @id @default(autoincrement())
+  reservation_id Int
+  due_date       DateTime
+  amount         Float
+  status         String      @default("pending")
+  payment_date   DateTime?
+  notes          String?
+  updated_at     DateTime?   @updatedAt
+  deleted_at     DateTime?
+  reservation    Reservation @relation(fields: [reservation_id], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id                  Int       @id @default(autoincrement())
+  type                String
+  title               String
+  message             String
+  related_entity_type String?
+  related_entity_id   Int?
+  priority            String    @default("normal")
+  read                Boolean   @default(false)
+  read_at             DateTime?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime? @updatedAt
+  deleted_at          DateTime?
+  expires_at          DateTime?
+  action_url          String?
+  metadata            String?
+}
+
+model Cost {
+  id                  Int           @id @default(autoincrement())
+  category            String
+  amount              Float
+  vendor_supplier     String?
+  invoice_number      String?
+  transaction_date    DateTime
+  payment_method      String
+  payment_status      String        @default("pending")
+  description         String?
+  notes               String?
+  receipt_file_path   String?
+  trip_id             Int?
+  is_recurring        Boolean       @default(false)
+  recurring_frequency String?
+  next_due_date       DateTime?
+  budget_category     String?
+  is_tax_deductible   Boolean       @default(false)
+  approval_status     String        @default("approved")
+  approved_by         String?
+  creation_date       DateTime      @default(now())
+  updated_at          DateTime?     @updatedAt
+  deleted_at          DateTime?
+  trip                Trip?         @relation(fields: [trip_id], references: [id])
+  payments            CostPayment[]
+}
+
+model CostPayment {
+  id               Int       @id @default(autoincrement())
+  cost_id          Int
+  amount           Float
+  payment_method   String
+  payment_date     DateTime  @default(now())
+  reference_number String?
+  notes            String?
+  updated_at       DateTime? @updatedAt
+  deleted_at       DateTime?
+  cost             Cost      @relation(fields: [cost_id], references: [id], onDelete: Cascade)
+}
+
+model SyncState {
+  id               Int       @id @default(autoincrement())
+  entity_type      String    @unique
+  last_pulled_at   DateTime?
+  last_pushed_at   DateTime?
+  last_sync_token  String?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+}

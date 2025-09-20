@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algerian Travel Agency</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .splash-container {
+            text-align: center;
+            padding: 2rem;
+            max-width: 400px;
+            animation: fadeInUp 0.8s ease-out;
+        }
+
+        .logo-container {
+            margin-bottom: 2rem;
+            position: relative;
+        }
+
+        .logo {
+            width: 120px;
+            height: 120px;
+            border-radius: 20px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            transition: transform 0.3s ease;
+            animation: logoGlow 2s ease-in-out infinite alternate;
+        }
+
+        .logo:hover {
+            transform: scale(1.05);
+        }
+
+        .app-title {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
+            letter-spacing: -0.5px;
+        }
+
+        .app-subtitle {
+            font-size: 1rem;
+            font-weight: 400;
+            margin-bottom: 2rem;
+            opacity: 0.9;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        .loading-container {
+            margin-top: 2rem;
+        }
+
+        .loading-text {
+            font-size: 0.9rem;
+            font-weight: 500;
+            margin-bottom: 1rem;
+            opacity: 0.8;
+        }
+
+        .loading-bar {
+            width: 200px;
+            height: 4px;
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 2px;
+            overflow: hidden;
+            margin: 0 auto;
+        }
+
+        .loading-progress {
+            height: 100%;
+            background: linear-gradient(90deg, #ffffff, #f8f9fa);
+            border-radius: 2px;
+            width: 0%;
+            animation: loading 2s ease-in-out infinite;
+        }
+
+        .version-info {
+            position: absolute;
+            bottom: 1rem;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.75rem;
+            opacity: 0.6;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Animations */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes logoGlow {
+            from {
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            }
+            to {
+                box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3), 0 0 30px rgba(255, 255, 255, 0.2);
+            }
+        }
+
+        @keyframes loading {
+            0% {
+                width: 0%;
+                opacity: 1;
+            }
+            50% {
+                width: 100%;
+                opacity: 1;
+            }
+            100% {
+                width: 100%;
+                opacity: 0.7;
+            }
+        }
+
+        /* Dark mode support */
+        @media (prefers-color-scheme: dark) {
+            body {
+                background: linear-gradient(135deg, #2d3748 0%, #4a5568 100%);
+            }
+        }
+
+        /* Arabic support */
+        .rtl {
+            direction: rtl;
+            text-align: center;
+        }
+
+        .rtl .app-title,
+        .rtl .app-subtitle,
+        .rtl .loading-text {
+            font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+        }
+
+        /* Responsive design */
+        @media (max-width: 480px) {
+            .splash-container {
+                padding: 1rem;
+                max-width: 300px;
+            }
+
+            .logo {
+                width: 100px;
+                height: 100px;
+            }
+
+            .app-title {
+                font-size: 1.75rem;
+            }
+
+            .app-subtitle {
+                font-size: 0.9rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="splash-container">
+        <div class="logo-container">
+            <img src="./assets/logo.png" alt="Logo" class="logo" id="logo">
+        </div>
+        
+        <h1 class="app-title" id="appTitle">Algerian Travel Agency</h1>
+        <p class="app-subtitle" id="appSubtitle">Professional Travel Management System</p>
+        
+        <div class="loading-container">
+            <p class="loading-text" id="loadingText">Loading...</p>
+            <div class="loading-bar">
+                <div class="loading-progress"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="version-info" id="versionInfo">
+        v1.0.0
+    </div>
+
+    <script>
+        // Translation data
+        const translations = {
+            en: {
+                title: "Algerian Travel Agency",
+                subtitle: "Professional Travel Management System",
+                loading: "Loading..."
+            },
+            ar: {
+                title: "وكالة السفر الجزائرية",
+                subtitle: "نظام إدارة السفر المتخصص",
+                loading: "جاري التحميل..."
+            },
+            fr: {
+                title: "Agence de Voyage Algérienne",
+                subtitle: "Système Professionnel de Gestion de Voyage",
+                loading: "Chargement..."
+            }
+        };
+
+        // Get saved language or default to English
+        let currentLanguage = 'en';
+        
+        // Try to get language from electron store if available
+        if (window.electronAPI && window.electronAPI.getLanguage) {
+            window.electronAPI.getLanguage().then(lang => {
+                if (lang && translations[lang]) {
+                    currentLanguage = lang;
+                    updateLanguage();
+                }
+            }).catch(() => {
+                // Fallback to English if error
+                updateLanguage();
+            });
+        } else {
+            // Fallback to English
+            updateLanguage();
+        }
+
+        // Get app version
+        if (window.electronAPI && window.electronAPI.getVersion) {
+            window.electronAPI.getVersion().then(version => {
+                document.getElementById('versionInfo').textContent = `v${version}`;
+            }).catch(() => {
+                // Keep default version if error
+            });
+        }
+
+        function updateLanguage() {
+            const t = translations[currentLanguage];
+            
+            document.getElementById('appTitle').textContent = t.title;
+            document.getElementById('appSubtitle').textContent = t.subtitle;
+            document.getElementById('loadingText').textContent = t.loading;
+            
+            // Add RTL support for Arabic
+            if (currentLanguage === 'ar') {
+                document.body.classList.add('rtl');
+                document.documentElement.dir = 'rtl';
+                document.documentElement.lang = 'ar';
+            } else {
+                document.body.classList.remove('rtl');
+                document.documentElement.dir = 'ltr';
+                document.documentElement.lang = currentLanguage;
+            }
+        }
+
+        // Simulate loading progress
+        let progress = 0;
+        const progressBar = document.querySelector('.loading-progress');
+        
+        function updateProgress() {
+            progress += Math.random() * 15;
+            if (progress > 100) progress = 100;
+            
+            progressBar.style.width = progress + '%';
+            
+            if (progress < 100) {
+                setTimeout(updateProgress, 100 + Math.random() * 200);
+            }
+        }
+
+        // Start loading animation
+        setTimeout(updateProgress, 500);
+
+        // Add some interactive elements
+        document.getElementById('logo').addEventListener('click', () => {
+            document.getElementById('logo').style.transform = 'scale(1.1)';
+            setTimeout(() => {
+                document.getElementById('logo').style.transform = 'scale(1.0)';
+            }, 150);
+        });
+
+        // Handle any errors gracefully
+        window.addEventListener('error', (e) => {
+            console.warn('Splash screen error:', e.message);
+            // Continue showing splash screen even if there are minor errors
+        });
+
+        // Listen for close event from main process
+        if (window.electronAPI && window.electronAPI.onClose) {
+            window.electronAPI.onClose(() => {
+                document.body.style.opacity = '0';
+                document.body.style.transition = 'opacity 0.3s ease-out';
+            });
+        }
+
+        // Fade out effect when closing
+        window.addEventListener('beforeunload', () => {
+            document.body.style.opacity = '0';
+            document.body.style.transition = 'opacity 0.3s ease-out';
+        });
+
+        // Notify main process when splash is ready
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.electronAPI && window.electronAPI.splashReady) {
+                window.electronAPI.splashReady();
+            }
+        });
+    </script>
+</body>
+</html> 

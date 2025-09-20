@@ -1,0 +1,210 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# Algerian Travel Agency App - Project Rules
+
+## Technology Stack
+
+- **Framework**: Electron.js (for cross-platform desktop application)
+- **UI Framework**: React with Tailwind CSS (for responsive UI components)
+- **Database**: SQLite3 (local database storage)
+- **State Management**: React Context API or Redux (depending on complexity)
+- **ORM**: Prisma (for type-safe database access)
+- **Internationalization**: i18next (for Arabic/French language support)
+- **Build Tools**: Webpack, Electron Builder
+
+## Project Structure
+
+```
+agency/
+├── .vscode/                 # VS Code/Cursor IDE configuration
+├── assets/                  # Static assets (images, icons, etc.)
+├── build/                   # Build output
+├── src/
+│   ├── main/                # Electron main process
+│   │   ├── database/        # Database setup and migrations
+│   │   ├── ipc/             # IPC handlers
+│   │   └── main.js          # Main process entry point
+│   ├── renderer/            # Renderer process (React application)
+│   │   ├── components/      # Reusable UI components
+│   │   ├── contexts/        # React contexts
+│   │   ├── hooks/           # Custom React hooks
+│   │   ├── locales/         # Translation files
+│   │   ├── pages/           # Application pages
+│   │   │   ├── customers/   # Customer management
+│   │   │   ├── trips/       # Trip management
+│   │   │   ├── reservations/# Reservation management
+│   │   │   ├── payments/    # Payment management
+│   │   │   ├── home/        # Dashboard
+│   │   │   └── settings/    # Application settings
+│   │   ├── services/        # API services
+│   │   ├── utils/           # Utility functions
+│   │   └── App.jsx          # Root component
+│   └── shared/              # Shared types and utilities
+├── prisma/                  # Prisma schema and migrations
+│   └── schema.prisma        # Database schema definition
+├── .eslintrc.js             # ESLint configuration
+├── .prettierrc              # Prettier configuration
+└── package.json             # Project dependencies
+```
+
+## Coding Standards
+
+### General Rules
+
+1. Use TypeScript for type safety
+2. Follow the Airbnb JavaScript Style Guide
+3. Use ESLint and Prettier for code formatting
+4. Use meaningful variable and function names
+5. Comment complex logic or business rules
+6. Write unit tests for critical functionality
+7. Maximum line length: 100 characters
+
+### Component Structure
+
+1. Use functional components with hooks
+2. Keep components small and focused on a single responsibility
+3. Use the following structure for component files:
+
+```jsx
+import React, { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
+import './ComponentName.css';
+
+const ComponentName = ({ prop1, prop2 }) => {
+  // State and hooks
+  
+  // Side effects
+  
+  // Event handlers
+  
+  // Helper functions
+  
+  // Render
+  return (
+    <div className="component-name">
+      {/* JSX content */}
+    </div>
+  );
+};
+
+ComponentName.propTypes = {
+  prop1: PropTypes.string.required,
+  prop2: PropTypes.number,
+};
+
+ComponentName.defaultProps = {
+  prop2: 0,
+};
+
+export default ComponentName;
+```
+
+## Database Access
+
+1. Use Prisma for database operations
+2. Define all database operations in dedicated service files
+3. Handle database errors gracefully
+4. Use transactions for operations that modify multiple tables
+5. Implement proper data validation before database operations
+6. Avoid raw SQL queries unless absolutely necessary
+
+### SQLite Best Practices
+
+1. Use WAL (Write-Ahead Logging) mode for better concurrency
+2. Implement regular database backups
+3. Use foreign key constraints for data integrity
+4. Create indexes for frequently queried columns
+5. Use prepared statements for all queries
+
+## IPC Communication
+
+1. Define clear IPC channels for communication between main and renderer processes
+2. Validate all data passed through IPC channels
+3. Use a request-response pattern for asynchronous operations
+4. Handle errors and return meaningful error messages
+
+## UI/UX Guidelines
+
+1. Design for both Arabic (RTL) and French (LTR) layouts
+2. Support both light and dark modes
+3. Use consistent spacing, typography, and color scheme
+4. Implement responsive design principles
+5. Provide immediate feedback for user actions
+6. Use loading indicators for async operations
+7. Use error messages that are clear and actionable
+
+## Internationalization (i18n)
+
+1. Store all UI strings in translation files
+2. Use namespaces to organize translations logically
+3. Support dynamic content in translations
+4. Implement proper RTL layout for Arabic
+5. Use ISO date formats that can be localized
+6. Test UI in both languages
+
+## Security
+
+1. Validate all user inputs
+2. Use parameterized queries to prevent SQL injection
+3. Encrypt sensitive data in the database
+4. Implement regular database backups
+5. Handle errors without exposing sensitive information
+6. Use secure defaults for all settings
+
+## Performance
+
+1. Optimize database queries with proper indexes
+2. Use virtualized lists for large data sets
+3. Implement pagination for database queries
+4. Lazy load components and resources
+5. Minimize expensive operations in render methods
+6. Use memoization for expensive calculations
+
+## Version Control
+
+1. Use Git for version control
+2. Follow Git Flow branching model
+3. Write clear, descriptive commit messages
+4. Use semantic versioning for releases
+5. Review code before merging into main branches
+
+## Building and Packaging
+
+1. Use Electron Builder for creating distributable packages
+2. Configure auto-updates using electron-updater
+3. Sign the application for production releases
+4. Include proper version information in the application
+5. Test installers on target platforms before release
+6. Use GitHub Actions for CI/CD
+
+## Development Workflow
+
+1. Use feature branches for new features
+2. Create pull requests for code reviews
+3. Run tests before submitting pull requests
+4. Keep dependencies up to date
+5. Document major changes and decisions
+6. Follow the project roadmap
+
+## Cursor IDE-Specific Rules
+
+1. Configure Cursor IDE settings in `.vscode/settings.json`
+2. Use consistent indentation (2 spaces)
+3. Set up Cursor IDE extensions for Electron development
+4. Configure ESLint and Prettier integration with Cursor IDE
+5. Use Cursor IDE's terminal for npm/yarn commands
+6. Utilize Cursor IDE's debugging capabilities for Electron
+
+## Documentation
+
+1. Document all API functions and components
+2. Keep README up to date with setup instructions
+3. Document database schema changes
+4. Create user documentation in both Arabic and French
+5. Document known issues and workarounds
+
+
+These rules should be followed by all developers working on the project to ensure consistency and quality. 

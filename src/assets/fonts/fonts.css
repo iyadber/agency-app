@@ -1,0 +1,47 @@
+/* Inter Font Family */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  src: url('./Inter-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  src: url('./Inter-Medium.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  src: url('./Inter-SemiBold.ttf') format('truetype');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  src: url('./Inter-Bold.ttf') format('truetype');
+  font-display: swap;
+}
+
+/* Variable font (all weights in one file) - using regular as fallback since variable font might not be available */
+@font-face {
+  font-family: 'Inter var';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url('./Inter-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
+/* Arabic-specific font settings */
+html[lang="ar"] body {
+  font-family: 'Inter', 'Arial', 'Tahoma', sans-serif;
+  letter-spacing: 0; /* Remove letter spacing for Arabic */
+} 
