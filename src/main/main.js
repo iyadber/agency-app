@@ -1495,6 +1495,169 @@ const initializeIPCHandlers = async () => {
       }
     });
 
+    // ==================== UPDATE SYSTEM IPC HANDLERS ====================
+    
+    // Initialize the update system
+    const autoUpdaterService = require('./updater/autoUpdater');
+    const githubReleasesService = require('./updater/githubReleases');
+
+    // Update system handlers
+    ipcMain.handle('updater:checkForUpdates', async () => {
+      try {
+        const result = await autoUpdaterService.checkForUpdates();
+        return result;
+      } catch (error) {
+        console.error('Error checking for updates:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('updater:downloadUpdate', async () => {
+      try {
+        const result = await autoUpdaterService.downloadUpdate();
+        return result;
+      } catch (error) {
+        console.error('Error downloading update:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('updater:quitAndInstall', async () => {
+      try {
+        const result = await autoUpdaterService.quitAndInstall();
+        return result;
+      } catch (error) {
+        console.error('Error installing update:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('updater:getStatus', () => {
+      try {
+        return { success: true, data: autoUpdaterService.getStatus() };
+      } catch (error) {
+        console.error('Error getting update status:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('updater:setGitHubToken', async (_, token) => {
+      try {
+        const result = autoUpdaterService.setGitHubToken(token);
+        if (result.success) {
+          // Also set token for GitHub releases service
+          githubReleasesService.setToken(token);
+          // Store token securely (you might want to encrypt this)
+          store.set('githubToken', token);
+        }
+        return result;
+      } catch (error) {
+        console.error('Error setting GitHub token:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('updater:setRepository', async (_, { owner, repo }) => {
+      try {
+        // Update both services
+        githubReleasesService.setRepository(owner, repo);
+        const updaterResult = autoUpdaterService.setRepository(owner, repo);
+        return { success: true, message: 'Repository information updated for both services' };
+      } catch (error) {
+        console.error('Error setting repository:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    // GitHub Releases API handlers
+    ipcMain.handle('github:getLatestRelease', async () => {
+      try {
+        const result = await githubReleasesService.getLatestRelease();
+        return result;
+      } catch (error) {
+        console.error('Error getting latest release:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('github:getAllReleases', async (_, { page = 1, perPage = 10 } = {}) => {
+      try {
+        const result = await githubReleasesService.getAllReleases(page, perPage);
+        return result;
+      } catch (error) {
+        console.error('Error getting releases:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('github:testConnection', async () => {
+      try {
+        const result = await githubReleasesService.testConnection();
+        return result;
+      } catch (error) {
+        console.error('Error testing GitHub connection:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    ipcMain.handle('github:getRepositoryInfo', async () => {
+      try {
+        const result = await githubReleasesService.getRepositoryInfo();
+        return result;
+      } catch (error) {
+        console.error('Error getting repository info:', error);
+        return { success: false, error: error.message };
+      }
+    });
+
+    // Load saved GitHub token on startup
+    try {
+      const savedToken = store.get('githubToken');
+      if (savedToken) {
+        autoUpdaterService.setGitHubToken(savedToken);
+        githubReleasesService.setToken(savedToken);
+      }
+    } catch (error) {
+      console.error('Error loading saved GitHub token:', error);
+    }
+
+    // Set up update event listeners to forward to renderer
+    autoUpdaterService.on('checking-for-update', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:checking-for-update');
+      }
+    });
+
+    autoUpdaterService.on('update-available', (info) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:update-available', info);
+      }
+    });
+
+    autoUpdaterService.on('update-not-available', (info) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:update-not-available', info);
+      }
+    });
+
+    autoUpdaterService.on('download-progress', (progress) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:download-progress', progress);
+      }
+    });
+
+    autoUpdaterService.on('update-downloaded', (info) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:update-downloaded', info);
+      }
+    });
+
+    autoUpdaterService.on('error', (error) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('updater:error', error.message);
+      }
+    });
+
     // Initialize database connection and schema
     try {
       const { connectDatabase } = require('./database/databaseManager');
@@ -1522,6 +1685,14 @@ app.whenReady().then(async () => {
   
   // Create the main window
   createWindow();
+
+  // Initialize auto-updater (check for updates after app starts)
+  try {
+    const autoUpdaterService = require('./updater/autoUpdater');
+    autoUpdaterService.autoCheckForUpdates();
+  } catch (error) {
+    console.error('Error initializing auto-updater:', error);
+  }
 
   app.on('activate', () => {
     // On macOS it's common to re-create a window in the app when the

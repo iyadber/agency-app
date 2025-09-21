@@ -181,4 +181,37 @@ contextBridge.exposeInMainWorld('api', {
     getSyncState: (entityType) => ipcRenderer.invoke('sync:get-sync-state', entityType),
     uploadFullDatabase: () => ipcRenderer.invoke('sync:upload-full-database'),
   },
+
+  // Update system methods
+  updater: {
+    checkForUpdates: () => ipcRenderer.invoke('updater:checkForUpdates'),
+    downloadUpdate: () => ipcRenderer.invoke('updater:downloadUpdate'),
+    quitAndInstall: () => ipcRenderer.invoke('updater:quitAndInstall'),
+    getStatus: () => ipcRenderer.invoke('updater:getStatus'),
+    setGitHubToken: (token) => ipcRenderer.invoke('updater:setGitHubToken', token),
+    setRepository: (owner, repo) => ipcRenderer.invoke('updater:setRepository', { owner, repo }),
+    // Update event listeners
+    onCheckingForUpdate: (callback) => ipcRenderer.on('updater:checking-for-update', callback),
+    onUpdateAvailable: (callback) => ipcRenderer.on('updater:update-available', callback),
+    onUpdateNotAvailable: (callback) => ipcRenderer.on('updater:update-not-available', callback),
+    onDownloadProgress: (callback) => ipcRenderer.on('updater:download-progress', callback),
+    onUpdateDownloaded: (callback) => ipcRenderer.on('updater:update-downloaded', callback),
+    onError: (callback) => ipcRenderer.on('updater:error', callback),
+    removeAllUpdateListeners: () => {
+      ipcRenderer.removeAllListeners('updater:checking-for-update');
+      ipcRenderer.removeAllListeners('updater:update-available');
+      ipcRenderer.removeAllListeners('updater:update-not-available');
+      ipcRenderer.removeAllListeners('updater:download-progress');
+      ipcRenderer.removeAllListeners('updater:update-downloaded');
+      ipcRenderer.removeAllListeners('updater:error');
+    },
+  },
+
+  // GitHub releases API methods
+  github: {
+    getLatestRelease: () => ipcRenderer.invoke('github:getLatestRelease'),
+    getAllReleases: (options) => ipcRenderer.invoke('github:getAllReleases', options),
+    testConnection: () => ipcRenderer.invoke('github:testConnection'),
+    getRepositoryInfo: () => ipcRenderer.invoke('github:getRepositoryInfo'),
+  },
 });

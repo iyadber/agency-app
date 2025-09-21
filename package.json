@@ -1,7 +1,7 @@
 {
   "name": "agency-app",
   "productName": "Algerian Travel Agency",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Travel Agency Desktop Application for managing customers, trips, reservations, and payments",
   "main": "src/main/main.js",
   "scripts": {
@@ -14,7 +14,8 @@
     "lint": "eslint --ext .ts,.tsx,.js,.jsx src",
     "test": "jest",
     "db:migrate": "prisma migrate dev",
-    "db:generate": "prisma generate"
+    "db:generate": "prisma generate",
+    "setup-updates": "node setup-updates.js"
   },
   "keywords": [
     "travel",

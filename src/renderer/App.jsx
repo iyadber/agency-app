@@ -17,6 +17,7 @@ import Debts from './pages/debts/DebtsPage';
 import RemainingBalances from './pages/balances/RemainingBalancePage';
 import Settings from './pages/settings/SettingsPage';
 import PasswordScreen from './components/PasswordScreen';
+import UpdateNotification from './components/notifications/UpdateNotification';
 import { initializeHijriLibrary } from './utils/hijriYear';
 
 const App = () => {
@@ -153,6 +154,7 @@ const App = () => {
           >
             {renderPage()}
           </MainLayout>
+          <UpdateNotification />
         </NavigationProvider>
       </NotificationProvider>
     </ThemeProvider>

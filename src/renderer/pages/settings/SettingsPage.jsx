@@ -633,17 +633,244 @@ const SettingsPage = () => {
     }
   };
 
+  // Update system state
+  const [updateStatus, setUpdateStatus] = useState(null);
+  const [updateInfo, setUpdateInfo] = useState(null);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [githubToken, setGithubToken] = useState('');
+  const [githubOwner, setGithubOwner] = useState('');
+  const [githubRepo, setGithubRepo] = useState('');
+  const [connectionStatus, setConnectionStatus] = useState(null);
+  const [releases, setReleases] = useState([]);
+
+  // Load update status and GitHub settings
+  useEffect(() => {
+    loadUpdateStatus();
+    setupUpdateListeners();
+    loadGitHubSettings();
+    return () => {
+      // Clean up listeners
+      window.api.updater.removeAllUpdateListeners();
+    };
+  }, []);
+
+  const loadUpdateStatus = async () => {
+    try {
+      const response = await window.api.updater.getStatus();
+      if (response.success) {
+        setUpdateStatus(response.data);
+        setDownloadProgress(response.data.downloadProgress || 0);
+      }
+    } catch (error) {
+      console.error('Error loading update status:', error);
+    }
+  };
+
+  const loadGitHubSettings = () => {
+    // Load from localStorage or set defaults
+    const savedOwner = localStorage.getItem('githubOwner') || '';
+    const savedRepo = localStorage.getItem('githubRepo') || '';
+    setGithubOwner(savedOwner);
+    setGithubRepo(savedRepo);
+  };
+
+  const setupUpdateListeners = () => {
+    window.api.updater.onCheckingForUpdate(() => {
+      setIsUpdating(true);
+      setLoading(true);
+    });
+
+    window.api.updater.onUpdateAvailable((info) => {
+      setIsUpdating(false);
+      setLoading(false);
+      setUpdateInfo(info);
+      success(t('settings.updateAvailable', { version: info.version }));
+    });
+
+    window.api.updater.onUpdateNotAvailable(() => {
+      setIsUpdating(false);
+      setLoading(false);
+      success(t('settings.updateNotAvailable'));
+    });
+
+    window.api.updater.onDownloadProgress((progress) => {
+      setDownloadProgress(Math.round(progress.percent));
+    });
+
+    window.api.updater.onUpdateDownloaded((info) => {
+      setIsUpdating(false);
+      setLoading(false);
+      success(t('settings.updateDownloaded'));
+      // Ask user if they want to restart now
+      if (window.confirm(t('settings.restartToApplyUpdate'))) {
+        handleInstallUpdate();
+      }
+    });
+
+    window.api.updater.onError((error) => {
+      setIsUpdating(false);
+      setLoading(false);
+      showError(t('settings.updateError') + ': ' + error);
+    });
+  };
+
   // Check for updates
   const handleCheckForUpdates = async () => {
     setLoading(true);
+    setIsUpdating(true);
     try {
-      // Code for checking updates would go here
-      setTimeout(() => {
+      const result = await window.api.updater.checkForUpdates();
+      if (!result.success) {
+        setIsUpdating(false);
         setLoading(false);
-        window.alert(t('settings.updateNotAvailable'));
-      }, 1000);
+        showError(result.error || t('settings.updateCheckError'));
+      }
     } catch (error) {
       console.error('Error checking for updates:', error);
+      setIsUpdating(false);
+      setLoading(false);
+      showError(t('settings.updateCheckError'));
+    }
+  };
+
+  // Download update
+  const handleDownloadUpdate = async () => {
+    setLoading(true);
+    try {
+      const result = await window.api.updater.downloadUpdate();
+      if (!result.success) {
+        setLoading(false);
+        showError(result.error || t('settings.updateDownloadError'));
+      }
+    } catch (error) {
+      console.error('Error downloading update:', error);
+      setLoading(false);
+      showError(t('settings.updateDownloadError'));
+    }
+  };
+
+  // Install update and restart
+  const handleInstallUpdate = async () => {
+    try {
+      await window.api.updater.quitAndInstall();
+    } catch (error) {
+      console.error('Error installing update:', error);
+      showError(t('settings.updateInstallError'));
+    }
+  };
+
+  // Set GitHub token
+  const handleSetGitHubToken = async () => {
+    if (!githubToken.trim()) {
+      showError(t('settings.tokenRequired'));
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await window.api.updater.setGitHubToken(githubToken.trim());
+      if (result.success) {
+        success(t('settings.tokenSaved'));
+        setGithubToken(''); // Clear the input for security
+        // Test the connection
+        await handleTestGitHubConnection();
+      } else {
+        showError(result.error || t('settings.tokenSaveError'));
+      }
+    } catch (error) {
+      console.error('Error setting GitHub token:', error);
+      showError(t('settings.tokenSaveError'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Set repository information
+  const handleSetRepository = async () => {
+    if (!githubOwner.trim() || !githubRepo.trim()) {
+      showError(t('settings.repositoryInfoRequired'));
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await window.api.updater.setRepository(githubOwner.trim(), githubRepo.trim());
+      if (result.success) {
+        // Save to localStorage
+        localStorage.setItem('githubOwner', githubOwner.trim());
+        localStorage.setItem('githubRepo', githubRepo.trim());
+        success(t('settings.repositoryInfoSaved'));
+      } else {
+        showError(result.error || t('settings.repositoryInfoSaveError'));
+      }
+    } catch (error) {
+      console.error('Error setting repository info:', error);
+      showError(t('settings.repositoryInfoSaveError'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Test GitHub connection
+  const handleTestGitHubConnection = async () => {
+    setLoading(true);
+    try {
+      const result = await window.api.github.testConnection();
+      if (result.success) {
+        setConnectionStatus('success');
+        success(t('settings.connectionTestSuccess'));
+      } else {
+        setConnectionStatus('error');
+        showError(result.error || t('settings.connectionTestError'));
+      }
+    } catch (error) {
+      console.error('Error testing GitHub connection:', error);
+      setConnectionStatus('error');
+      showError(t('settings.connectionTestError'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Get latest release info
+  const handleGetLatestRelease = async () => {
+    setLoading(true);
+    try {
+      const result = await window.api.github.getLatestRelease();
+      if (result.success && result.release) {
+        setUpdateInfo(result.release);
+        if (result.release.isNewer) {
+          success(t('settings.newerVersionFound', { version: result.release.version }));
+        } else {
+          success(t('settings.currentVersionLatest'));
+        }
+      } else {
+        showError(result.error || t('settings.releaseInfoError'));
+      }
+    } catch (error) {
+      console.error('Error getting release info:', error);
+      showError(t('settings.releaseInfoError'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Get all releases
+  const handleGetAllReleases = async () => {
+    setLoading(true);
+    try {
+      const result = await window.api.github.getAllReleases({ page: 1, perPage: 5 });
+      if (result.success) {
+        setReleases(result.releases || []);
+        success(t('settings.releasesLoaded', { count: result.releases?.length || 0 }));
+      } else {
+        showError(result.error || t('settings.releasesLoadError'));
+      }
+    } catch (error) {
+      console.error('Error getting releases:', error);
+      showError(t('settings.releasesLoadError'));
+    } finally {
       setLoading(false);
     }
   };
@@ -1461,19 +1688,392 @@ const SettingsPage = () => {
 
           {/* Updates Settings */}
           {activeTab === 'updates' && (
-            <div className="space-y-6">
+            <div className="space-y-6 sm:space-y-8">
+              {/* Current Version Info */}
               <div>
                 <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
-                  {t('settings.checkForUpdates')}
+                  {t('settings.currentVersion')}
                 </h2>
-                <button
-                  className="bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base"
-                  onClick={handleCheckForUpdates}
-                  disabled={loading}
-                >
-                  {loading ? t('common.loading') : t('settings.checkForUpdates')}
-                </button>
+                <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-gray-700 dark:text-gray-300">
+                        <strong>{t('app.title')}</strong>
+                      </p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">
+                        {t('settings.version')}: {updateStatus?.currentVersion || '1.0.0'}
+                      </p>
+                      {updateStatus?.lastCheckedAt && (
+                        <p className="text-sm text-gray-500 dark:text-gray-400">
+                          {t('settings.lastChecked')}: {formatDate(updateStatus.lastCheckedAt)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {updateStatus?.isUpdateAvailable && (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                          {t('settings.updateAvailable')}
+                        </span>
+                      )}
+                      {updateStatus?.isUpdateDownloaded && (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                          {t('settings.updateReady')}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
+
+              {/* GitHub Repository Configuration */}
+              <div>
+                <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+                  {t('settings.repositoryConfiguration')}
+                </h2>
+                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 mb-4">
+                  <div className="flex items-start">
+                    <div className="flex-shrink-0">
+                      <svg className="h-5 w-5 text-blue-400" viewBox="0 0 20 20" fill="currentColor">
+                        <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                      </svg>
+                    </div>
+                    <div className="ml-3">
+                      <h3 className="text-sm font-medium text-blue-800 dark:text-blue-200">
+                        {t('settings.privateRepositorySetup')}
+                      </h3>
+                      <div className="mt-1 text-xs sm:text-sm text-blue-700 dark:text-blue-300">
+                        <p>{t('settings.privateRepositoryDescription')}</p>
+                        <p className="mt-1"><strong>{t('settings.steps')}:</strong></p>
+                        <ol className="list-decimal list-inside ml-4 space-y-1">
+                          <li>Go to GitHub Settings → Developer settings → Personal access tokens</li>
+                          <li>Create a new token with 'repo' permissions</li>
+                          <li>Enter your repository owner/username and repository name</li>
+                          <li>Save the token and test the connection</li>
+                        </ol>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+                  <div>
+                    <label htmlFor="github-owner" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      {t('settings.githubOwner')}
+                    </label>
+                    <input
+                      type="text"
+                      id="github-owner"
+                      value={githubOwner}
+                      onChange={(e) => setGithubOwner(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                      placeholder="your-username"
+                      disabled={loading}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="github-repo" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                      {t('settings.githubRepository')}
+                    </label>
+                    <input
+                      type="text"
+                      id="github-repo"
+                      value={githubRepo}
+                      onChange={(e) => setGithubRepo(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                      placeholder="repository-name"
+                      disabled={loading}
+                    />
+                  </div>
+                </div>
+                
+                <div className="mb-4">
+                  <label htmlFor="github-token" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                    {t('settings.githubToken')}
+                  </label>
+                  <input
+                    type="password"
+                    id="github-token"
+                    value={githubToken}
+                    onChange={(e) => setGithubToken(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:ring-blue-400 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                    placeholder="ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    disabled={loading}
+                  />
+                </div>
+                
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    className="bg-purple-600 hover:bg-purple-700 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base flex items-center justify-center gap-2"
+                    onClick={handleSetRepository}
+                    disabled={loading || !githubOwner.trim() || !githubRepo.trim()}
+                  >
+                    {loading ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
+                        {t('settings.saving')}
+                      </>
+                    ) : (
+                      <>
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3-3m0 0l-3 3m3-3v12" />
+                        </svg>
+                        {t('settings.saveRepository')}
+                      </>
+                    )}
+                  </button>
+                  <button
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base flex items-center justify-center gap-2"
+                    onClick={handleSetGitHubToken}
+                    disabled={loading || !githubToken.trim()}
+                  >
+                    {loading ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
+                        {t('settings.saving')}
+                      </>
+                    ) : (
+                      <>
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 16H9v-2l-4.257-2.257A6 6 0 0112 5zm-6 4a1 1 0 100-2 1 1 0 000 2z" />
+                        </svg>
+                        {t('settings.saveToken')}
+                      </>
+                    )}
+                  </button>
+                  <button
+                    className="bg-gray-600 hover:bg-gray-700 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base flex items-center justify-center gap-2"
+                    onClick={handleTestGitHubConnection}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <>
+                        <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
+                        {t('settings.testing')}
+                      </>
+                    ) : (
+                      <>
+                        <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        {t('settings.testConnection')}
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Connection Status */}
+                {connectionStatus && (
+                  <div className={`mt-4 p-3 rounded-lg ${
+                    connectionStatus === 'success' 
+                      ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' 
+                      : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'
+                  }`}>
+                    <div className="flex items-center">
+                      <div className="flex-shrink-0">
+                        {connectionStatus === 'success' ? (
+                          <svg className="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                        ) : (
+                          <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                          </svg>
+                        )}
+                      </div>
+                      <div className="ml-3">
+                        <p className={`text-sm ${
+                          connectionStatus === 'success' 
+                            ? 'text-green-800 dark:text-green-200' 
+                            : 'text-red-800 dark:text-red-200'
+                        }`}>
+                          {connectionStatus === 'success' 
+                            ? t('settings.connectionSuccessful') 
+                            : t('settings.connectionFailed')}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Update Actions */}
+              <div>
+                <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+                  {t('settings.updateActions')}
+                </h2>
+                
+                <div className="space-y-4">
+                  {/* Check for Updates */}
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <button
+                      className="bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base flex items-center justify-center gap-2"
+                      onClick={handleCheckForUpdates}
+                      disabled={loading || isUpdating}
+                    >
+                      {isUpdating ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
+                          {t('settings.checkingForUpdates')}
+                        </>
+                      ) : (
+                        <>
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                          </svg>
+                          {t('settings.checkForUpdates')}
+                        </>
+                      )}
+                    </button>
+                    
+                    <button
+                      className="bg-green-600 hover:bg-green-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base flex items-center justify-center gap-2"
+                      onClick={handleGetLatestRelease}
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
+                          {t('settings.loading')}
+                        </>
+                      ) : (
+                        <>
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                          {t('settings.getLatestRelease')}
+                        </>
+                      )}
+                    </button>
+                    
+                    <button
+                      className="bg-purple-600 hover:bg-purple-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base flex items-center justify-center gap-2"
+                      onClick={handleGetAllReleases}
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
+                          {t('settings.loading')}
+                        </>
+                      ) : (
+                        <>
+                          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                          {t('settings.viewReleases')}
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Download Progress */}
+                  {downloadProgress > 0 && downloadProgress < 100 && (
+                    <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-medium text-blue-800 dark:text-blue-200">
+                          {t('settings.downloadingUpdate')}
+                        </span>
+                        <span className="text-sm text-blue-600 dark:text-blue-400">
+                          {downloadProgress}%
+                        </span>
+                      </div>
+                      <div className="w-full bg-blue-200 rounded-full h-2 dark:bg-blue-800">
+                        <div 
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                          style={{ width: `${downloadProgress}%` }}
+                        ></div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Update Available Actions */}
+                  {updateInfo && updateStatus?.isUpdateAvailable && (
+                    <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                      <div className="flex items-start">
+                        <div className="flex-shrink-0">
+                          <svg className="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
+                            <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                          </svg>
+                        </div>
+                        <div className="ml-3 flex-1">
+                          <h3 className="text-sm font-medium text-green-800 dark:text-green-200">
+                            {t('settings.updateAvailable')} - {updateInfo.version}
+                          </h3>
+                          <div className="mt-1 text-sm text-green-700 dark:text-green-300">
+                            <p>{updateInfo.name}</p>
+                            {updateInfo.publishedAt && (
+                              <p className="text-xs mt-1">
+                                {t('settings.publishedOn')}: {formatDate(updateInfo.publishedAt)}
+                              </p>
+                            )}
+                          </div>
+                          <div className="mt-3">
+                            <button
+                              className="bg-green-600 hover:bg-green-700 text-white py-2 px-3 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm mr-2"
+                              onClick={handleDownloadUpdate}
+                              disabled={loading || updateStatus?.isUpdateDownloaded}
+                            >
+                              {updateStatus?.isUpdateDownloaded 
+                                ? t('settings.updateDownloaded') 
+                                : (loading ? t('settings.downloading') : t('settings.downloadUpdate'))}
+                            </button>
+                            {updateStatus?.isUpdateDownloaded && (
+                              <button
+                                className="bg-blue-600 hover:bg-blue-700 text-white py-2 px-3 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 text-sm"
+                                onClick={handleInstallUpdate}
+                              >
+                                {t('settings.installAndRestart')}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Recent Releases */}
+              {releases.length > 0 && (
+                <div>
+                  <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+                    {t('settings.recentReleases')}
+                  </h2>
+                  <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+                    <div className="space-y-3">
+                      {releases.map((release, index) => (
+                        <div key={index} className="border-b border-gray-200 dark:border-gray-600 last:border-b-0 pb-3 last:pb-0">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h4 className="font-medium text-gray-800 dark:text-white">
+                                {release.name || release.version}
+                              </h4>
+                              <p className="text-sm text-gray-500 dark:text-gray-400">
+                                {t('settings.version')}: {release.version}
+                              </p>
+                              <p className="text-xs text-gray-400 dark:text-gray-500">
+                                {formatDate(release.publishedAt)}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {release.prerelease && (
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
+                                  Pre-release
+                                </span>
+                              )}
+                              {index === 0 && (
+                                <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                                  Latest
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
