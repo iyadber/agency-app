@@ -1,0 +1,352 @@
+/* Calendar overrides */
+.calendar-container .react-calendar {
+  width: 100%;
+  border: none;
+  border-radius: 1rem;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  background-color: var(--background-color, #ffffff);
+  font-family: inherit;
+  line-height: 1.5;
+  overflow: hidden;
+  transition: all 0.3s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+}
+
+/* Calendar dark mode support */
+.dark .calendar-container .react-calendar {
+  background-color: var(--dark-background-color, #1f2937);
+  color: #e5e7eb;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+/* Calendar hover effect */
+.calendar-container .react-calendar:hover {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+  transform: translateY(-2px);
+}
+
+.dark .calendar-container .react-calendar:hover {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+}
+
+/* Calendar navigation */
+.react-calendar__navigation {
+  display: flex;
+  padding: 1rem;
+  margin-bottom: 0.5rem;
+  background: linear-gradient(to right, var(--primary-100, rgba(59, 130, 246, 0.1)), var(--primary-50, rgba(59, 130, 246, 0.05)));
+}
+
+.dark .react-calendar__navigation {
+  background: linear-gradient(to right, var(--primary-900, rgba(30, 64, 175, 0.5)), var(--primary-800, rgba(30, 64, 175, 0.3)));
+}
+
+.react-calendar__navigation button {
+  min-width: 2.5rem;
+  background: none;
+  border-radius: 0.5rem;
+  color: var(--text-color, #111827);
+  font-weight: 600;
+  transition: all 0.2s;
+  padding: 0.5rem;
+}
+
+.dark .react-calendar__navigation button {
+  color: #e5e7eb;
+}
+
+.react-calendar__navigation button:enabled:hover,
+.react-calendar__navigation button:enabled:focus {
+  background-color: var(--highlight-color, rgba(59, 130, 246, 0.2));
+  transform: scale(1.05);
+}
+
+.dark .react-calendar__navigation button:enabled:hover,
+.dark .react-calendar__navigation button:enabled:focus {
+  background-color: rgba(59, 130, 246, 0.3);
+}
+
+/* Calendar header */
+.react-calendar__month-view__weekdays {
+  text-align: center;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.75rem 0;
+  color: var(--muted-text-color, #6b7280);
+  background-color: var(--background-color, #ffffff);
+  border-bottom: 1px solid var(--border-color, rgba(229, 231, 235, 0.5));
+}
+
+.dark .react-calendar__month-view__weekdays {
+  color: #9ca3af;
+  background-color: var(--dark-background-color, #1f2937);
+  border-color: rgba(75, 85, 99, 0.5);
+}
+
+.react-calendar__month-view__weekdays__weekday {
+  padding: 0.5rem;
+}
+
+.react-calendar__month-view__weekdays__weekday abbr {
+  text-decoration: none;
+  cursor: default;
+}
+
+/* Calendar tiles */
+.react-calendar__month-view__days__day {
+  border-radius: 0.5rem;
+  position: relative;
+  transition: all 0.2s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+}
+
+.react-calendar__tile {
+  padding: 0.75rem 0.5rem;
+  background: none;
+  text-align: center;
+  line-height: 1.25;
+  font-size: 0.875rem;
+  color: var(--text-color, #111827);
+  transition: all 0.2s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+}
+
+.dark .react-calendar__tile {
+  color: #e5e7eb;
+}
+
+.react-calendar__tile--active,
+.react-calendar__tile--active:enabled:hover,
+.react-calendar__tile--active:enabled:focus {
+  background: var(--primary-color, #3b82f6);
+  color: white;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.5);
+  transform: scale(1.1);
+  z-index: 1;
+}
+
+.dark .react-calendar__tile--active,
+.dark .react-calendar__tile--active:enabled:hover,
+.dark .react-calendar__tile--active:enabled:focus {
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.8);
+}
+
+.react-calendar__tile--now {
+  background-color: var(--secondary-highlight, rgba(251, 191, 36, 0.15));
+  font-weight: 600;
+  position: relative;
+  overflow: hidden;
+}
+
+.react-calendar__tile--now::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border: 2px solid rgba(251, 191, 36, 0.5);
+  border-radius: 0.5rem;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+}
+
+.dark .react-calendar__tile--now {
+  background-color: rgba(251, 191, 36, 0.15);
+}
+
+.react-calendar__tile:enabled:hover,
+.react-calendar__tile:enabled:focus {
+  background-color: var(--highlight-color, rgba(59, 130, 246, 0.1));
+  border-radius: 0.5rem;
+  transform: scale(1.05);
+}
+
+.dark .react-calendar__tile:enabled:hover,
+.dark .react-calendar__tile:enabled:focus {
+  background-color: rgba(59, 130, 246, 0.2);
+}
+
+/* Trip indicators */
+.has-trips {
+  font-weight: 600;
+  position: relative;
+}
+
+.react-calendar__tile.has-trips::after {
+  content: '';
+  position: absolute;
+  bottom: 0.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background-color: var(--primary-color, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  transition: all 0.2s;
+}
+
+.react-calendar__tile.has-trips:hover::after {
+  transform: translateX(-50%) scale(1.2);
+}
+
+/* Trip cards */
+.trip-card {
+  background-color: var(--background-color, #ffffff);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+  transition: all 0.3s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  position: relative;
+  overflow: hidden;
+}
+
+.dark .trip-card {
+  background-color: var(--dark-secondary-background, #374151);
+  border-color: #4b5563;
+}
+
+.trip-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.1);
+}
+
+.dark .trip-card:hover {
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.3);
+}
+
+.trip-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 100%;
+  background: linear-gradient(to bottom, var(--primary-400, #60a5fa), var(--primary-600, #2563eb));
+  border-top-left-radius: 1rem;
+  border-bottom-left-radius: 1rem;
+}
+
+.trip-card:hover .trip-card h4 {
+  color: var(--primary-600, #2563eb);
+}
+
+/* Calendar wrapper for responsive calendar */
+.calendar-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Custom scrollbar for better UX */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(156, 163, 175, 0.5);
+  border-radius: 3px;
+}
+
+.dark .custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(75, 85, 99, 0.5);
+}
+
+/* Responsive calendar adaptations */
+@media (max-width: 640px) {
+  .react-calendar__tile {
+    padding: 0.5rem 0.25rem;
+    font-size: 0.75rem;
+  }
+  
+  .calendar-trip-details {
+    padding: 0 0.5rem;
+  }
+}
+
+/* Animation for calendar transitions */
+.react-calendar {
+  transition: all 0.3s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+}
+
+/* Make the calendar details more visually appealing */
+.calendar-trip-details {
+  animation: fadeIn 0.5s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.calendar-trip-details h3 {
+  color: var(--primary-color, #3b82f6);
+  border-bottom: 1px solid var(--border-color, #e5e7eb);
+  padding-bottom: 0.75rem;
+  margin-bottom: 1.25rem;
+  font-weight: 600;
+  position: relative;
+}
+
+.calendar-trip-details h3::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100px;
+  height: 3px;
+  background: linear-gradient(to right, var(--primary-500, #3b82f6), var(--primary-300, #93c5fd));
+  border-radius: 3px;
+}
+
+.dark .calendar-trip-details h3 {
+  color: #60a5fa;
+  border-color: #4b5563;
+}
+
+.dark .calendar-trip-details h3::after {
+  background: linear-gradient(to right, #60a5fa, #3b82f6);
+}
+
+/* Trip card details animation */
+.trip-card .text-blue-600,
+.trip-card .text-blue-400 {
+  position: relative;
+  display: inline-block;
+}
+
+.trip-card .text-blue-600::after,
+.trip-card .text-blue-400::after {
+  content: '';
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 0;
+  height: 2px;
+  background-color: currentColor;
+  transition: width 0.3s var(--ease-out, cubic-bezier(0, 0, 0.2, 1));
+}
+
+.trip-card:hover .text-blue-600::after,
+.trip-card:hover .text-blue-400::after {
+  width: 100%;
+} 

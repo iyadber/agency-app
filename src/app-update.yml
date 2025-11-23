@@ -1,0 +1,6 @@
+provider: github
+owner: iyadber
+repo: agency-app
+private: true
+updaterCacheDirName: agency_app-updater
+ disableWebInstaller: true

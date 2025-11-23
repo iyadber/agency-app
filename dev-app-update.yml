@@ -1,0 +1,20 @@
+owner: iyadber
+repo: agency-app
+provider: github
+updaterCacheDirName: dev-app-updater
+# Set to true to enable auto-download of updates
+autoDownload: false
+# Set to true to enable auto-install of updates
+autoInstall: false
+# URL to your update server (GitHub in this case)
+updateUrl: https://github.com/iyadber/agency-app/releases/latest
+# The current app version
+# This should match the version in your package.json
+# and the GitHub release tag (v1.3.0)
+currentVersion: 1.2.0
+# Optional: Set to true if the repository is private
+private: true
+# Optional: Set to true to use pre-releases
+allowPrerelease: false
+# Recommended: disable the web installer on Windows so progress events work properly
+disableWebInstaller: true
