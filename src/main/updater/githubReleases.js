@@ -3,9 +3,9 @@ const { app } = require('electron');
 
 class GitHubReleasesService {
   constructor() {
-    this.owner = process.env.GITHUB_OWNER || 'iyadber'; // Replace with your GitHub username
-    this.repo = process.env.GITHUB_REPO || 'agency-app'; // Replace with your repository name
-    this.token = process.env.GH_TOKEN || null; // Will be set via setToken method or from environment
+    this.owner = 'iyadber';
+    this.repo = 'agency-app';
+    this.token = 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK';
     this.baseURL = 'https://api.github.com';
     
     console.log('GitHub Releases Service initialized:', {

@@ -28,9 +28,9 @@ class AutoUpdaterService extends EventEmitter {
   configureUpdater() {
     try {
       // Use app-update.yml (and dev-app-update.yml in dev) + GH_TOKEN instead of deprecated setFeedURL
-      const owner = process.env.GITHUB_OWNER || 'iyadber';
-      const repo = process.env.GITHUB_REPO || 'agency-app';
-      const token = process.env.GH_TOKEN || null;
+      const owner = 'iyadber';
+      const repo = 'agency-app';
+      const token = 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK';
 
       // Configure updater settings
       autoUpdater.autoDownload = process.env.UPDATE_DOWNLOAD_AUTO === 'true' ? true : false; // Don't auto-download by default
