@@ -33,5 +33,11 @@ jobs:
 
       - name: Build Electron app and publish to GitHub Releases
         env:
-          GH_TOKEN: ${{ secrets.GH_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --publish always
+
+      - name: Upload EXE as Action Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Algerian-Travel-Agency-Setup
+          path: release/*.exe
