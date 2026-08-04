@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../../contexts/NotificationContext';
 import CostPaymentModal from '../../components/modals/CostPaymentModal';
@@ -27,6 +27,22 @@ const CostsPage = () => {
   const [costPayments, setCostPayments] = useState([]);
   const [paymentModalMode, setPaymentModalMode] = useState('add'); // 'add' or 'view'
   const [isRTL, setIsRTL] = useState(false);
+
+  // Search state
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+  const searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null);
+
+  // Search commands configuration
+  // Search commands configuration
+  const searchCommands = [
+    { command: '/category', aliases: ['/category', '/cat', '/فئة', '/تصنيف'], key: 'category', label: t('costs.table.category'), icon: '📂', description: t('costs.filters.searchByCategory') || 'Search by category' },
+    { command: '/status', aliases: ['/status', '/stat', '/حالة', '/وضع'], key: 'payment_status', label: t('costs.table.status'), icon: '📊', description: t('costs.filters.searchByStatus') || 'Search by payment status' },
+    { command: '/vendor', aliases: ['/vendor', '/ven', '/مورد', '/مزود'], key: 'vendor_supplier', label: t('costs.table.vendor'), icon: '🏢', description: t('costs.filters.searchByVendor') || 'Search by vendor' },
+    { command: '/amount', aliases: ['/amount', '/amt', '/مبلغ', '/قيمة'], key: 'amount', label: t('costs.table.amount'), icon: '💰', description: t('costs.filters.searchByAmount') || 'Search by amount' },
+    { command: '/desc', aliases: ['/desc', '/description', '/وصف', '/تفاصيل'], key: 'description', label: t('costs.table.description'), icon: '📝', description: t('costs.filters.searchByDescription') || 'Search in description' },
+    { command: '/invoice', aliases: ['/invoice', '/inv', '/فاتورة'], key: 'invoice_number', label: 'Invoice', icon: '#', description: t('costs.filters.searchByInvoice') || 'Search by invoice number' }
+  ];
 
   // Check if current language is RTL
   useEffect(() => {
@@ -65,9 +81,9 @@ const CostsPage = () => {
     try {
       setIsLoading(true);
       setError(null);
-      
+
       const response = await window.api.costs.getAllWithPayments();
-      
+
       if (response && response.success) {
         setCosts(response.data || []);
       } else {
@@ -87,7 +103,7 @@ const CostsPage = () => {
     try {
       const currentYear = new Date().getFullYear();
       const currentMonth = String(new Date().getMonth() + 1).padStart(2, '0');
-      
+
       // Find the highest invoice number for current year/month
       const yearMonthPrefix = `COST-${currentYear}${currentMonth}-`;
       const existingNumbers = costs
@@ -101,10 +117,10 @@ const CostsPage = () => {
           return 0;
         })
         .sort((a, b) => b - a);
-      
+
       const nextNumber = (existingNumbers.length > 0 ? existingNumbers[0] : 0) + 1;
       const invoiceNumber = `${yearMonthPrefix}${String(nextNumber).padStart(3, '0')}`;
-      
+
       return invoiceNumber;
     } catch (error) {
       console.error('Error in generateInvoiceNumber:', error);
@@ -136,29 +152,96 @@ const CostsPage = () => {
       cost.trip?.location,
       cost.notes
     ].filter(Boolean).join(' ').toLowerCase();
-    
-    const matchesSearch = searchTerm === '' || searchFields.includes(searchTerm.toLowerCase());
-    
+
+    let matchesSearch = true;
+    const lowerSearchTerm = searchTerm.toLowerCase().trim();
+
+    // Check for command pattern: /command value
+    if (lowerSearchTerm.startsWith('/')) {
+      const firstSpaceIndex = lowerSearchTerm.indexOf(' ');
+      if (firstSpaceIndex !== -1) {
+        const command = lowerSearchTerm.substring(0, firstSpaceIndex);
+        const value = lowerSearchTerm.substring(firstSpaceIndex + 1).trim();
+
+        if (value) {
+          if (value) {
+            // Find which command matches
+            const matchedCmd = searchCommands.find(c => c.aliases.includes(command));
+
+            if (matchedCmd) {
+              switch (matchedCmd.key) {
+                case 'category':
+                  matchesSearch = cost.category?.toLowerCase().includes(value) ||
+                    t(`costs.categories.${cost.category}`).toLowerCase().includes(value);
+                  break;
+                case 'payment_status':
+                  matchesSearch = cost.payment_status?.toLowerCase().includes(value) ||
+                    t(`costs.status.${cost.payment_status}`).toLowerCase().includes(value) ||
+                    paymentStatuses.find(s => s.value === cost.payment_status)?.label.toLowerCase().includes(value);
+                  break;
+                case 'vendor_supplier':
+                  matchesSearch = cost.vendor_supplier?.toLowerCase().includes(value);
+                  break;
+                case 'amount':
+                  // Support basic comparison > <
+                  if (value.startsWith('>')) {
+                    const threshold = parseFloat(value.substring(1));
+                    matchesSearch = !isNaN(threshold) && parseFloat(cost.amount) > threshold;
+                  } else if (value.startsWith('<')) {
+                    const threshold = parseFloat(value.substring(1));
+                    matchesSearch = !isNaN(threshold) && parseFloat(cost.amount) < threshold;
+                  } else {
+                    matchesSearch = cost.amount?.toString().includes(value);
+                  }
+                  break;
+                case 'description':
+                  matchesSearch = cost.description?.toLowerCase().includes(value);
+                  break;
+                case 'invoice_number':
+                  matchesSearch = cost.invoice_number?.toLowerCase().includes(value);
+                  break;
+                default:
+                  matchesSearch = searchFields.includes(lowerSearchTerm);
+              }
+            } else {
+              // If command not recognized in our list, maybe treat as full text search
+              matchesSearch = searchFields.includes(lowerSearchTerm);
+            }
+          }
+        }
+      }
+      // If starts with / but no space yet, we assume they are selecting a command, so show all (or filtered by what they typed if we want to filter the list)
+      // but strictly speaking, filtering logic here should pass everything until command is formed?
+      // Actually if I type "/cat", costs shouldn't be filtered yet? Or should they?
+      // Let's return true if it's just a command prefix so list doesn't disappear
+      else if (lowerSearchTerm.length > 1) {
+        // Maybe filter by costs that have ANY field matching?
+        matchesSearch = true;
+      }
+    } else {
+      matchesSearch = searchTerm === '' || searchFields.includes(lowerSearchTerm);
+    }
+
     // Category filter (multi-select)
     const matchesCategory = selectedCategories.length === 0 || selectedCategories.includes(cost.category);
-    
+
     // Status filter (multi-select)
     const matchesStatus = selectedStatuses.length === 0 || selectedStatuses.includes(cost.payment_status);
-    
+
     // Date range filter
     const costDate = new Date(cost.transaction_date);
     const matchesDateRange = (!dateRange.start || costDate >= new Date(dateRange.start)) &&
-                           (!dateRange.end || costDate <= new Date(dateRange.end));
-    
+      (!dateRange.end || costDate <= new Date(dateRange.end));
+
     // Amount range filter
     const amount = parseFloat(cost.amount);
     const matchesAmountRange = (!amountRange.min || amount >= parseFloat(amountRange.min)) &&
-                             (!amountRange.max || amount <= parseFloat(amountRange.max));
-    
+      (!amountRange.max || amount <= parseFloat(amountRange.max));
+
     return matchesSearch && matchesCategory && matchesStatus && matchesDateRange && matchesAmountRange;
   }).sort((a, b) => {
     let aValue, bValue;
-    
+
     switch (sortBy) {
       case 'vendor_supplier':
         aValue = a.vendor_supplier || '';
@@ -184,7 +267,7 @@ const CostsPage = () => {
         aValue = a.id;
         bValue = b.id;
     }
-    
+
     if (typeof aValue === 'string') {
       return sortOrder === 'asc' ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue);
     } else {
@@ -201,21 +284,21 @@ const CostsPage = () => {
       statuses: {},
       byAmount: { low: 0, medium: 0, high: 0 }
     };
-    
+
     costs.forEach(cost => {
       // Category stats
       stats.categories[cost.category] = (stats.categories[cost.category] || 0) + 1;
-      
+
       // Status stats
       stats.statuses[cost.payment_status] = (stats.statuses[cost.payment_status] || 0) + 1;
-      
+
       // Amount range stats (example thresholds)
       const amount = parseFloat(cost.amount);
       if (amount < 10000) stats.byAmount.low++;
       else if (amount < 50000) stats.byAmount.medium++;
       else stats.byAmount.high++;
     });
-    
+
     return stats;
   };
 
@@ -250,9 +333,9 @@ const CostsPage = () => {
         const now = new Date();
         const start = new Date(now.getFullYear(), now.getMonth(), 1);
         const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        setDateRange({ 
-          start: start.toISOString().split('T')[0], 
-          end: end.toISOString().split('T')[0] 
+        setDateRange({
+          start: start.toISOString().split('T')[0],
+          end: end.toISOString().split('T')[0]
         });
         setSelectedStatuses([]);
         setSelectedCategories([]);
@@ -273,13 +356,13 @@ const CostsPage = () => {
 
   // Check if any filters are active
   const hasActiveFilters = () => {
-    return searchTerm !== '' || 
-           selectedCategories.length > 0 || 
-           selectedStatuses.length > 0 || 
-           dateRange.start !== '' || 
-           dateRange.end !== '' || 
-           amountRange.min !== '' || 
-           amountRange.max !== '';
+    return searchTerm !== '' ||
+      selectedCategories.length > 0 ||
+      selectedStatuses.length > 0 ||
+      dateRange.start !== '' ||
+      dateRange.end !== '' ||
+      amountRange.min !== '' ||
+      amountRange.max !== '';
   };
 
   // Clear all filters
@@ -295,8 +378,8 @@ const CostsPage = () => {
 
   // Handle category filter toggle
   const toggleCategory = (category) => {
-    setSelectedCategories(prev => 
-      prev.includes(category) 
+    setSelectedCategories(prev =>
+      prev.includes(category)
         ? prev.filter(c => c !== category)
         : [...prev, category]
     );
@@ -304,8 +387,8 @@ const CostsPage = () => {
 
   // Handle status filter toggle
   const toggleStatus = (status) => {
-    setSelectedStatuses(prev => 
-      prev.includes(status) 
+    setSelectedStatuses(prev =>
+      prev.includes(status)
         ? prev.filter(s => s !== status)
         : [...prev, status]
     );
@@ -432,13 +515,13 @@ const CostsPage = () => {
       <div className="flex flex-col items-start justify-between bg-gradient-to-r from-blue-500 to-indigo-600 text-white p-3 sm:p-4 md:p-6 rounded-lg sm:rounded-xl shadow-lg">
         <div className="w-full mb-3 sm:mb-4">
           <h1 className="text-xl sm:text-2xl font-bold mb-1 sm:mb-2">
-          {t('nav.costs')}
-        </h1>
+            {t('nav.costs')}
+          </h1>
           <p className="text-blue-100 text-sm sm:text-base">
             {t('common.showing')}: <span className="font-semibold">{filterStats.filtered}</span> {t('common.of')} <span className="font-semibold">{filterStats.total}</span> {t('common.results')}
           </p>
         </div>
-        <button 
+        <button
           onClick={handleAddCost}
           className="w-full sm:w-auto flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white py-2.5 sm:py-3 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-1 focus:ring-offset-blue-600 transition-all duration-200 text-sm sm:text-base min-h-[44px]"
         >
@@ -531,10 +614,10 @@ const CostsPage = () => {
                   {filterStats.filtered} {t('costs.filters.of')} {filterStats.total} {t('costs.filters.shown')}
                   {hasActiveFilters() && (
                     <span className="ml-2 text-blue-600 dark:text-blue-400 font-medium">
-                      ({Object.values({searchTerm, selectedCategories, selectedStatuses, dateRange, amountRange}).filter(v => 
+                      ({Object.values({ searchTerm, selectedCategories, selectedStatuses, dateRange, amountRange }).filter(v =>
                         Array.isArray(v) ? v.length > 0 : (typeof v === 'object' ? Object.values(v).some(val => val !== '') : v !== '')
                       ).length} {t('costs.filters.activeFilters')})
-              </span>
+                    </span>
                   )}
                 </p>
               </div>
@@ -579,29 +662,145 @@ const CostsPage = () => {
             ))}
           </div>
 
-          {/* Main Search */}
-          <div className="relative">
+          {/* Main Search with Command Palette */}
+          <div className="relative" ref={searchContainerRef}>
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               <svg className="h-5 w-5 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-              <input
-                type="text"
-              placeholder={t('costs.filters.searchPlaceholder')}
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder={t('costs.filters.searchPlaceholder') + " (" + t('costs.filters.tryCommands', { defaultValue: 'Try /category, /status...' }) + ")"}
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setShowSearchSuggestions(e.target.value.startsWith('/'));
+              }}
+              onFocus={() => {
+                if (searchTerm.startsWith('/')) setShowSearchSuggestions(true);
+              }}
+              onBlur={() => {
+                // Delayed hide to allow clicking on suggestions
+                setTimeout(() => setShowSearchSuggestions(false), 200);
+              }}
               className="block w-full pl-10 pr-12 py-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
             />
             {searchTerm && (
               <button
-                onClick={() => setSearchTerm('')}
+                onClick={() => {
+                  setSearchTerm('');
+                  setShowSearchSuggestions(false);
+                }}
                 className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
               >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
+            )}
+
+            {/* Search Suggestions Dropdown */}
+            {showSearchSuggestions && (
+              <div className="absolute z-50 left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 max-h-60 overflow-y-auto animate-fade-in">
+                {/* 1. Command Suggestions (if no space yet) */}
+                {!searchTerm.includes(' ') && (
+                  <div className="py-2">
+                    <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      {t('costs.filters.availableCommands', { defaultValue: 'Available Commands' })}
+                    </div>
+                    {searchCommands.filter(cmd =>
+                      cmd.command.startsWith(searchTerm) ||
+                      cmd.aliases.some(alias => alias.startsWith(searchTerm))
+                    ).map((cmd) => (
+                      <button
+                        key={cmd.command}
+                        className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-3 transition-colors duration-150"
+                        onMouseDown={(e) => {
+                          e.preventDefault(); // Prevent input blur
+                          // If user already started typing an alias, use that, otherwise use the canonical command
+                          const matchingAlias = cmd.aliases.find(a => a.startsWith(searchTerm));
+                          setSearchTerm((matchingAlias || cmd.command) + ' ');
+                          searchInputRef.current?.focus();
+                        }}
+                      >
+                        <span className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                          {cmd.icon}
+                        </span>
+                        <div>
+                          <p className="text-sm font-medium text-gray-900 dark:text-white">{cmd.command}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400">{cmd.label} - {cmd.description}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* 2. Value Suggestions (if command selected) */}
+                {searchTerm.includes(' ') && (
+                  <div className="py-2">
+                    {(() => {
+                      const [cmd, ...valParts] = searchTerm.split(' ');
+                      const val = valParts.join(' ').toLowerCase();
+
+                      if (cmd === '/category' || cmd === '/cat') {
+                        return (
+                          <>
+                            <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                              {t('costs.categories.title')}
+                            </div>
+                            {categories.filter(c => c.label.toLowerCase().includes(val) || c.value.toLowerCase().includes(val)).map(c => (
+                              <button
+                                key={c.value}
+                                className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-3 transition-colors duration-150"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setSearchTerm(`${cmd} ${c.value}`); // Or label? Value is safer for search
+                                  setShowSearchSuggestions(false);
+                                }}
+                              >
+                                <span>{c.icon}</span>
+                                <span className="text-sm text-gray-900 dark:text-white">{c.label}</span>
+                              </button>
+                            ))}
+                          </>
+                        );
+                      }
+                      if (cmd === '/status') {
+                        return (
+                          <>
+                            <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                              {t('costs.status.title')}
+                            </div>
+                            {paymentStatuses.filter(s => s.label.toLowerCase().includes(val) || s.value.toLowerCase().includes(val)).map(s => (
+                              <button
+                                key={s.value}
+                                className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-3 transition-colors duration-150"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setSearchTerm(`${cmd} ${s.value}`);
+                                  setShowSearchSuggestions(false);
+                                }}
+                              >
+                                <div className={`w-2 h-2 rounded-full bg-${s.color}-500`}></div>
+                                <span className="text-sm text-gray-900 dark:text-white">{s.label}</span>
+                              </button>
+                            ))}
+                          </>
+                        );
+                      }
+
+                      // Default hint for text inputs
+                      return (
+                        <div className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
+                          {t('costs.filters.typeToSearch', { defaultValue: 'Type to search...' })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
@@ -616,7 +815,7 @@ const CostsPage = () => {
                     {t('costs.table.category')} ({Object.keys(filterStats.categories).length} {t('costs.filters.categoriesTypes')})
                   </label>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
-              {categories.map(category => (
+                    {categories.map(category => (
                       <label key={category.value} className="flex items-center">
                         <input
                           type="checkbox"
@@ -642,7 +841,7 @@ const CostsPage = () => {
                     {t('costs.table.status')}
                   </label>
                   <div className="space-y-2">
-              {paymentStatuses.map(status => (
+                    {paymentStatuses.map(status => (
                       <label key={status.value} className="flex items-center">
                         <input
                           type="checkbox"
@@ -651,12 +850,11 @@ const CostsPage = () => {
                           className="h-4 w-4 text-blue-600 border-gray-300 dark:border-gray-600 rounded focus:ring-blue-500"
                         />
                         <span className="ml-3 text-sm text-gray-700 dark:text-gray-300 flex items-center">
-                          <div className={`h-2 w-2 rounded-full mr-2 ${
-                            status.color === 'green' ? 'bg-green-500' : 
-                            status.color === 'yellow' ? 'bg-yellow-500' : 
-                            status.color === 'blue' ? 'bg-blue-500' : 'bg-red-500'
-                          }`}></div>
-                  {status.label}
+                          <div className={`h-2 w-2 rounded-full mr-2 ${status.color === 'green' ? 'bg-green-500' :
+                            status.color === 'yellow' ? 'bg-yellow-500' :
+                              status.color === 'blue' ? 'bg-blue-500' : 'bg-red-500'
+                            }`}></div>
+                          {status.label}
                           <span className="ml-2 text-xs text-gray-500 dark:text-gray-400">
                             ({filterStats.statuses[status.value] || 0})
                           </span>
@@ -729,7 +927,7 @@ const CostsPage = () => {
                   {t('costs.filters.sortResults')}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <select 
+                  <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value)}
                     className="block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200"
@@ -740,7 +938,7 @@ const CostsPage = () => {
                     <option value="payment_status">{t('costs.filters.sortOptions.paymentStatus')}</option>
                     <option value="category">{t('costs.filters.sortOptions.category')}</option>
                   </select>
-                  <select 
+                  <select
                     value={sortOrder}
                     onChange={(e) => setSortOrder(e.target.value)}
                     className="block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200"
@@ -764,7 +962,7 @@ const CostsPage = () => {
                       <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                       </svg>
-            </button>
+                    </button>
                   </span>
                 )}
                 {selectedCategories.map(category => (
@@ -807,7 +1005,7 @@ const CostsPage = () => {
                     </button>
                   </span>
                 )}
-          </div>
+              </div>
             </div>
           )}
         </div>
@@ -842,13 +1040,13 @@ const CostsPage = () => {
               {hasActiveFilters() ? t('costs.noResults') : t('costs.noCosts')}
             </h3>
             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 max-w-md mx-auto">
-              {hasActiveFilters() 
+              {hasActiveFilters()
                 ? t('costs.noResultsDescription')
                 : t('costs.noCostsDescription')
               }
             </p>
             {hasActiveFilters() ? (
-              <button 
+              <button
                 className="inline-flex items-center px-4 py-2 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-105"
                 onClick={clearAllFilters}
               >
@@ -858,92 +1056,92 @@ const CostsPage = () => {
                 {t('costs.filters.clearAll')}
               </button>
             ) : (
-            <button
-              onClick={handleAddCost}
+              <button
+                onClick={handleAddCost}
                 className="inline-flex items-center px-6 py-3 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-105"
-            >
+              >
                 <svg className="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                 </svg>
-              {t('costs.addFirstCost')}
-            </button>
+                {t('costs.addFirstCost')}
+              </button>
             )}
           </div>
         ) : (
           <>
             {/* Enhanced Desktop table view */}
             <div className="hidden lg:block">
-          <div className="overflow-x-auto">
+              <div className="overflow-x-auto">
                 <div className="max-h-[calc(100vh-20rem)] overflow-y-auto">
-                  <table className="w-full table-fixed divide-y divide-gray-200 dark:divide-gray-700" style={{minWidth: '1000px', maxWidth: '100%'}}>
+                  <table className="w-full table-fixed divide-y divide-gray-200 dark:divide-gray-700" style={{ minWidth: '1000px', maxWidth: '100%' }}>
                     <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 sticky top-0 z-10 shadow-sm">
                       <tr>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '15%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '15%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a1.994 1.994 0 01-1.414.586H7.01C6.45 21 6 20.55 6 20V4c0-.55.45-1 1.01-1z" />
                             </svg>
                             <span>{t('costs.table.category')}</span>
                           </div>
-                  </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '20%'}}>
+                        </th>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '20%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                             </svg>
                             <span>{t('costs.table.description')}</span>
                           </div>
-                  </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        </th>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
                             </svg>
                             <span>{t('costs.table.amount')}</span>
                           </div>
-                  </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '15%'}}>
+                        </th>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '15%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                             </svg>
                             <span>{t('costs.table.vendor')}</span>
                           </div>
-                  </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '10%'}}>
+                        </th>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '10%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
                             <span>{t('costs.table.date')}</span>
                           </div>
-                  </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        </th>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                             <span>{t('costs.table.status')}</span>
                           </div>
-                  </th>
-                        <th className="px-6 py-4 text-center text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '16%'}}>
+                        </th>
+                        <th className="px-6 py-4 text-center text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '16%' }}>
                           <div className="flex items-center justify-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
                             </svg>
                             <span>{t('costs.table.actions')}</span>
                           </div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                       {filteredCosts.map((cost, index) => {
-                  const categoryInfo = getCategoryInfo(cost.category);
-                  const statusInfo = paymentStatuses.find(s => s.value === cost.payment_status);
-                  
-                  return (
-                          <tr 
-                            key={cost.id} 
+                        const categoryInfo = getCategoryInfo(cost.category);
+                        const statusInfo = paymentStatuses.find(s => s.value === cost.payment_status);
+
+                        return (
+                          <tr
+                            key={cost.id}
                             className={`group hover:bg-gradient-to-r hover:from-gray-50 hover:to-gray-100 dark:hover:from-gray-700 dark:hover:to-gray-600 transition-all duration-200 ${index % 2 === 0 ? 'bg-white dark:bg-gray-800' : 'bg-gray-50/30 dark:bg-gray-750'}`}
                           >
                             <td className="px-6 py-4">
@@ -951,8 +1149,8 @@ const CostsPage = () => {
                                 <div className="flex-shrink-0">
                                   <div className="h-10 w-10 rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 flex items-center justify-center">
                                     <span className="text-lg">{categoryInfo.icon}</span>
-                        </div>
-                              </div>
+                                  </div>
+                                </div>
                                 <div className="min-w-0 flex-1">
                                   <p className="text-sm font-semibold text-gray-900 dark:text-white truncate">
                                     {categoryInfo.label}
@@ -963,59 +1161,57 @@ const CostsPage = () => {
                                     </p>
                                   )}
                                 </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
                               <div className="max-w-[150px]">
                                 <p className="text-sm font-medium text-gray-900 dark:text-white truncate" title={cost.description}>
-                          {cost.description || '-'}
+                                  {cost.description || '-'}
                                 </p>
-                        {cost.invoice_number && (
+                                {cost.invoice_number && (
                                   <p className="text-xs text-gray-500 dark:text-gray-400 font-mono bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded mt-1 truncate" title={cost.invoice_number}>
                                     #{cost.invoice_number}
                                   </p>
                                 )}
                               </div>
-                      </td>
+                            </td>
                             <td className="px-6 py-4">
                               <div className="text-sm font-bold text-blue-600 dark:text-blue-400">
                                 {formatCurrencySync(cost.amount)}
-                        </div>
+                              </div>
                               {cost.payments && cost.payments.length > 0 && (
                                 <div className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                                   {t('costs.paid')}: {formatCurrencySync(getTotalPaid(cost))}
                                 </div>
                               )}
-                      </td>
+                            </td>
                             <td className="px-6 py-4">
                               <div className="text-sm text-gray-900 dark:text-white font-medium truncate max-w-[120px]" title={cost.vendor_supplier}>
-                          {cost.vendor_supplier || '-'}
-                        </div>
-                      </td>
+                                {cost.vendor_supplier || '-'}
+                              </div>
+                            </td>
                             <td className="px-6 py-4">
                               <div className="text-sm text-gray-900 dark:text-white font-medium">
                                 {formatDateSync(cost.transaction_date)}
-                        </div>
-                      </td>
+                              </div>
+                            </td>
                             <td className="px-6 py-4">
-                              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${
-                                statusInfo?.color === 'green' 
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                                  : statusInfo?.color === 'yellow'
+                              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${statusInfo?.color === 'green'
+                                ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                                : statusInfo?.color === 'yellow'
                                   ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400'
                                   : statusInfo?.color === 'blue'
-                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
-                              }`}>
-                                <svg className={`h-3 w-3 mr-1 ${
-                                  statusInfo?.color === 'green' ? 'text-green-600' : 
-                                  statusInfo?.color === 'yellow' ? 'text-yellow-600' : 
-                                  statusInfo?.color === 'blue' ? 'text-blue-600' : 'text-red-600'
-                                }`} fill="currentColor" viewBox="0 0 20 20">
+                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
+                                    : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+                                }`}>
+                                <svg className={`h-3 w-3 mr-1 ${statusInfo?.color === 'green' ? 'text-green-600' :
+                                  statusInfo?.color === 'yellow' ? 'text-yellow-600' :
+                                    statusInfo?.color === 'blue' ? 'text-blue-600' : 'text-red-600'
+                                  }`} fill="currentColor" viewBox="0 0 20 20">
                                   <path fillRule="evenodd" d={
-                                    statusInfo?.color === 'green' ? "M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" : 
-                                    statusInfo?.color === 'red' ? "M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 001.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" : 
-                                    "M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                                    statusInfo?.color === 'green' ? "M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" :
+                                      statusInfo?.color === 'red' ? "M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 001.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" :
+                                        "M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
                                   } clipRule="evenodd" />
                                 </svg>
                                 {statusInfo?.label || cost.payment_status}
@@ -1066,8 +1262,8 @@ const CostsPage = () => {
                                     </svg>
                                   </button>
                                 </div>
-                        </div>
-                      </td>
+                              </div>
+                            </td>
                           </tr>
                         );
                       })}
@@ -1083,10 +1279,10 @@ const CostsPage = () => {
                 {filteredCosts.map((cost, index) => {
                   const categoryInfo = getCategoryInfo(cost.category);
                   const statusInfo = paymentStatuses.find(s => s.value === cost.payment_status);
-                  
+
                   return (
-                    <div 
-                      key={cost.id} 
+                    <div
+                      key={cost.id}
                       className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600 transition-all duration-200"
                     >
                       {/* Card Header */}
@@ -1105,28 +1301,26 @@ const CostsPage = () => {
                               </p>
                             </div>
                           </div>
-                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
-                          statusInfo?.color === 'green' 
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${statusInfo?.color === 'green'
                             ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
                             : statusInfo?.color === 'yellow'
-                            ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400'
+                              ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400'
                               : statusInfo?.color === 'blue'
-                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
-                            : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
-                        }`}>
-                            <svg className={`h-3 w-3 mr-1 ${
-                              statusInfo?.color === 'green' ? 'text-green-600' : 
-                              statusInfo?.color === 'yellow' ? 'text-yellow-600' : 
-                              statusInfo?.color === 'blue' ? 'text-blue-600' : 'text-red-600'
-                            }`} fill="currentColor" viewBox="0 0 20 20">
+                                ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
+                                : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+                            }`}>
+                            <svg className={`h-3 w-3 mr-1 ${statusInfo?.color === 'green' ? 'text-green-600' :
+                              statusInfo?.color === 'yellow' ? 'text-yellow-600' :
+                                statusInfo?.color === 'blue' ? 'text-blue-600' : 'text-red-600'
+                              }`} fill="currentColor" viewBox="0 0 20 20">
                               <path fillRule="evenodd" d={
-                                statusInfo?.color === 'green' ? "M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" : 
-                                statusInfo?.color === 'red' ? "M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 001.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" : 
-                                "M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                                statusInfo?.color === 'green' ? "M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" :
+                                  statusInfo?.color === 'red' ? "M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 001.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" :
+                                    "M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
                               } clipRule="evenodd" />
                             </svg>
-                          {statusInfo?.label || cost.payment_status}
-                        </span>
+                            {statusInfo?.label || cost.payment_status}
+                          </span>
                         </div>
                       </div>
 
@@ -1163,7 +1357,7 @@ const CostsPage = () => {
                               {formatCurrencySync(cost.amount)}
                             </p>
                           </div>
-                          
+
                           {cost.payments && cost.payments.length > 0 && (
                             <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-3">
                               <div className="flex items-center space-x-2">
@@ -1211,29 +1405,29 @@ const CostsPage = () => {
                         <div className="flex justify-center space-x-3">
                           {cost.payment_status !== 'paid' && (
                             <button
-                            className="flex items-center justify-center p-2.5 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-[1.02]"
+                              className="flex items-center justify-center p-2.5 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-[1.02]"
                               onClick={() => handlePayCost(cost)}
                               title={t('costs.actions.payCost')}
                             >
-                            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
-                            </svg>
+                              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+                              </svg>
                             </button>
                           )}
-                          
+
                           {cost.payments && cost.payments.length > 0 && (
                             <button
-                            className="flex items-center justify-center p-2.5 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-[1.02]"
+                              className="flex items-center justify-center p-2.5 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-1 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-[1.02]"
                               onClick={() => handleViewPayments(cost)}
                               title={t('costs.actions.viewPayments')}
                             >
-                            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                            </svg>
+                              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
                             </button>
                           )}
-                          
+
                           <button
                             className="flex items-center justify-center p-2.5 text-sm font-medium rounded-lg text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-1 transition-all duration-200"
                             onClick={() => handleEditCost(cost)}
@@ -1243,7 +1437,7 @@ const CostsPage = () => {
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                             </svg>
                           </button>
-                          
+
                           <button
                             className="flex items-center justify-center p-2.5 text-sm font-medium rounded-lg text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/30 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-1 transition-all duration-200"
                             onClick={() => handleDeleteCost(cost.id)}
@@ -1258,7 +1452,7 @@ const CostsPage = () => {
                     </div>
                   );
                 })}
-          </div>
+              </div>
             </div>
           </>
         )}
@@ -1291,7 +1485,7 @@ const CostsPage = () => {
                 const response = await window.api.costs.create(costData);
                 if (response && response.success) {
                   setCosts([response.data, ...costs]);
-                  
+
                   // If payment status is partial and initial payment amount is provided, create the payment
                   if (costData.payment_status === 'partial' && initial_payment_amount && parseFloat(initial_payment_amount) > 0) {
                     try {
@@ -1301,12 +1495,12 @@ const CostsPage = () => {
                         payment_method: initial_payment_method,
                         notes: t('costs.initialPaymentNote')
                       };
-                      
+
                       const paymentResponse = await window.api.costPayments.create(paymentData);
                       if (paymentResponse && paymentResponse.success) {
                         if (success) success(t('costs.createSuccessWithPayment'));
                       } else {
-                  if (success) success(t('costs.createSuccess'));
+                        if (success) success(t('costs.createSuccess'));
                         if (showError) showError(t('costs.paymentCreateError'));
                       }
                     } catch (paymentError) {
@@ -1322,7 +1516,7 @@ const CostsPage = () => {
                   return;
                 }
               }
-              
+
               setIsModalOpen(false);
             } catch (err) {
               console.error('Error saving cost:', err);

@@ -90,5 +90,7 @@ typings/
 
 # Electron-Forge
 out/
+dist/
+release/
 
 /src/generated/prisma

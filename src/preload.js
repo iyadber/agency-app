@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('api', {
     importCSV: (csvData) => ipcRenderer.invoke('customers:importCSV', csvData),
     exportCSV: () => ipcRenderer.invoke('customers:exportCSV'),
   },
-  
+
   // Trip methods
   trips: {
     getAll: () => ipcRenderer.invoke('trips:getAll'),
@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('api', {
     delete: (id) => ipcRenderer.invoke('trips:delete', id),
     getLocations: () => ipcRenderer.invoke('trips:getLocations'),
   },
-  
+
   // Reservation methods
   reservations: {
     getAll: () => ipcRenderer.invoke('reservations:getAll'),
@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('api', {
     delete: (id) => ipcRenderer.invoke('reservations:delete', id),
     cancel: (id) => ipcRenderer.invoke('reservations:cancel', id),
   },
-  
+
   // Payment methods
   payments: {
     getAll: () => ipcRenderer.invoke('payments:getAll'),
@@ -50,11 +50,11 @@ contextBridge.exposeInMainWorld('api', {
     getByCustomerId: (customerId) => ipcRenderer.invoke('payments:getByCustomerId', customerId),
     getByReservationId: (reservationId) => ipcRenderer.invoke('payments:getByReservationId', reservationId),
   },
-  
+
   // Cost methods
   costs: {
     getAll: () => ipcRenderer.invoke('costs:getAll'),
-        getAllWithPayments: () => ipcRenderer.invoke('costs:getAllWithPayments'),
+    getAllWithPayments: () => ipcRenderer.invoke('costs:getAllWithPayments'),
     getById: (id) => ipcRenderer.invoke('costs:getById', id),
     create: (costData) => ipcRenderer.invoke('costs:create', costData),
     update: (id, costData) => ipcRenderer.invoke('costs:update', { id, ...costData }),
@@ -66,13 +66,13 @@ contextBridge.exposeInMainWorld('api', {
     getOverdue: () => ipcRenderer.invoke('costs:getOverdue'),
     getVendors: () => ipcRenderer.invoke('costs:getVendors'),
   },
-    costPayments: {
-        create: (paymentData) => ipcRenderer.invoke('costPayments:create', paymentData),
-        getByCostId: (costId) => ipcRenderer.invoke('costPayments:getByCostId', costId),
-        update: (id, paymentData) => ipcRenderer.invoke('costPayments:update', { id, ...paymentData }),
-        delete: (id) => ipcRenderer.invoke('costPayments:delete', id),
-    },
-  
+  costPayments: {
+    create: (paymentData) => ipcRenderer.invoke('costPayments:create', paymentData),
+    getByCostId: (costId) => ipcRenderer.invoke('costPayments:getByCostId', costId),
+    update: (id, paymentData) => ipcRenderer.invoke('costPayments:update', { id, ...paymentData }),
+    delete: (id) => ipcRenderer.invoke('costPayments:delete', id),
+  },
+
   // Scheduled Payment methods
   scheduledPayments: {
     getByReservationId: (reservationId) => ipcRenderer.invoke('scheduledPayments:getByReservationId', reservationId),
@@ -80,14 +80,14 @@ contextBridge.exposeInMainWorld('api', {
     generateSchedule: (scheduleData) => ipcRenderer.invoke('scheduledPayments:generateSchedule', scheduleData),
     markAsPaid: (paymentData) => ipcRenderer.invoke('scheduledPayments:markAsPaid', paymentData),
   },
-  
+
   // Overdue Payment management methods
   overduePayments: {
     checkNow: () => ipcRenderer.invoke('overduePayments:checkNow'),
     getPeriodicStatus: () => ipcRenderer.invoke('overduePayments:getPeriodicStatus'),
     restart: () => ipcRenderer.invoke('overduePayments:restart'),
   },
-  
+
   // Authentication methods
   auth: {
     hasPassword: () => ipcRenderer.invoke('auth:hasPassword'),
@@ -134,7 +134,7 @@ contextBridge.exposeInMainWorld('api', {
     uploadLogo: () => ipcRenderer.invoke('settings:uploadLogo'),
     resetLogo: () => ipcRenderer.invoke('settings:resetLogo'),
   },
-  
+
   // Window control methods
   window: {
     minimize: () => ipcRenderer.invoke('window:minimize'),
@@ -147,8 +147,9 @@ contextBridge.exposeInMainWorld('api', {
   app: {
     restart: () => ipcRenderer.invoke('app:restart'),
     quit: () => ipcRenderer.invoke('app:quit'),
+    getVersion: () => ipcRenderer.invoke('app:getVersion'),
   },
-  
+
   // Database management methods
   database: {
     backup: () => ipcRenderer.invoke('database:backup'),
@@ -164,7 +165,7 @@ contextBridge.exposeInMainWorld('api', {
     diagnose: () => ipcRenderer.invoke('database:diagnose'),
     forceReconnect: () => ipcRenderer.invoke('database:forceReconnect'),
   },
-  
+
   // Notification methods
   notifications: {
     getAll: (filters) => ipcRenderer.invoke('notifications:getAll', filters),
@@ -177,7 +178,7 @@ contextBridge.exposeInMainWorld('api', {
     cleanup: () => ipcRenderer.invoke('notifications:cleanup'),
     refreshAll: () => ipcRenderer.invoke('notifications:refreshAll'),
   },
-  
+
   // Sync methods
   sync: {
     testConnection: () => ipcRenderer.invoke('sync:test-connection'),
@@ -243,5 +244,43 @@ contextBridge.exposeInMainWorld('api', {
     getAllReleases: (options) => ipcRenderer.invoke('github:getAllReleases', options),
     testConnection: () => ipcRenderer.invoke('github:testConnection'),
     getRepositoryInfo: () => ipcRenderer.invoke('github:getRepositoryInfo'),
+  },
+
+  // Agent (Intermediary) methods
+  agents: {
+    getAll: () => ipcRenderer.invoke('agents:getAll'),
+    getById: (id) => ipcRenderer.invoke('agents:getById', id),
+    create: (agentData) => ipcRenderer.invoke('agents:create', agentData),
+    update: (id, agentData) => ipcRenderer.invoke('agents:update', { id, ...agentData }),
+    delete: (id) => ipcRenderer.invoke('agents:delete', id),
+    addCustomer: (agentId, customerId) => ipcRenderer.invoke('agents:addCustomer', { agentId, customerId }),
+    removeCustomer: (agentId, customerId) => ipcRenderer.invoke('agents:removeCustomer', { agentId, customerId }),
+    getInvoiceData: (agentId) => ipcRenderer.invoke('agents:getInvoiceData', agentId),
+  },
+
+  // Agent Invoices methods
+  agentInvoices: {
+    getAllByAgent: (agentId) => ipcRenderer.invoke('agentInvoices:getAllByAgent', agentId),
+    create: (invoiceData) => ipcRenderer.invoke('agentInvoices:create', invoiceData),
+    update: (id, invoiceData) => ipcRenderer.invoke('agentInvoices:update', { id, ...invoiceData }),
+    updateDiscount: (data) => ipcRenderer.invoke('agentInvoices:updateDiscount', data),
+    delete: (id) => ipcRenderer.invoke('agentInvoices:delete', id),
+    getPrintData: (invoiceId) => ipcRenderer.invoke('agentInvoices:getPrintData', invoiceId),
+  },
+
+  // Receipt Editor methods
+  receipts: {
+    openEditor: (data) => ipcRenderer.invoke('receipt:open', data),
+    onData: (callback) => ipcRenderer.on('receipt:data', (_event, data) => callback(data)),
+    removeDataListener: () => ipcRenderer.removeAllListeners('receipt:data'),
+  },
+
+  // Activation methods
+  activation: {
+    activate: (data) => ipcRenderer.invoke('activation:activate', data),
+    deactivate: (serverUrl) => ipcRenderer.invoke('activation:deactivate', serverUrl),
+    status: (serverUrl) => ipcRenderer.invoke('activation:status', serverUrl),
+    loadLocal: () => ipcRenderer.invoke('activation:loadLocal'),
+    isLicenseValid: () => ipcRenderer.invoke('activation:isLicenseValid'),
   },
 });

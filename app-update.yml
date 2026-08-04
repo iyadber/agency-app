@@ -1,0 +1,8 @@
+provider: github
+owner: iyadber
+repo: agency-app
+private: true
+updaterCacheDirName: agency_app-updater
+disableWebInstaller: true
+# Specify the exact artifact name to download - matches the actual uploaded filename
+artifactName: Algerian.Travel.Agency-${version}.Setup.exe

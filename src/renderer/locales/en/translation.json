@@ -58,6 +58,7 @@
   "nav": {
     "home": "Dashboard",
     "customers": "Customers",
+    "agents": "Agents (Intermediaries)",
     "trips": "Trips",
     "reservations": "Reservations",
     "payments": "Recipes",
@@ -135,7 +136,7 @@
     "viewMode": "View Mode",
     "viewModes": {
       "detailed": "Detailed View",
-      "compact": "Compact View", 
+      "compact": "Compact View",
       "list": "List View",
       "noImage": "No Image View"
     },
@@ -192,7 +193,7 @@
   },
   "actions": {
     "addCustomer": "Add Customer",
-    "addReservation": "Add Reservation", 
+    "addReservation": "Add Reservation",
     "addPayment": "Add Recipe",
     "addTrip": "Add Trip",
     "addCost": "Add Cost"
@@ -328,7 +329,7 @@
     "seasonTo": "To Season",
     "roomTypeOptions": {
       "1": "Single Room",
-      "2": "Double Room", 
+      "2": "Double Room",
       "3": "Triple Room",
       "4": "Quad Room",
       "5": "Family Room"
@@ -418,7 +419,7 @@
     },
     "paymentType": {
       "title": "Recipe Type",
-      "full": "Full Recipe", 
+      "full": "Full Recipe",
       "installments": "Installments",
       "debit": "Debit"
     },
@@ -576,8 +577,8 @@
       "maxPrice": "Max Price",
       "showAdvanced": "Show Advanced Filters",
       "hideAdvanced": "Hide Advanced Filters",
-             "clearAll": "Clear All"
-     },
+      "clearAll": "Clear All"
+    },
     "makePayment": "Make Recipe",
     "scheduledPaymentSuccess": "Scheduled recipe processed successfully",
     "dueToday": "Due Today",
@@ -918,7 +919,7 @@
     "types": {
       "trip_reminder": "Trip Reminder",
       "payment_alert": "Recipe Alert",
-      "payment_verification": "Recipe Verification", 
+      "payment_verification": "Recipe Verification",
       "trip_status": "Trip Status",
       "system": "System"
     },
@@ -934,7 +935,6 @@
       "critical": "Critical"
     }
   },
-
   "themes": {
     "light": "Light",
     "dark": "Dark",
@@ -1183,6 +1183,13 @@
         "largePayments": "Large Payments (>50K)",
         "thisMonth": "This Month"
       },
+      "tryCommands": "Try /method, /vendor, /desc...",
+      "availableCommands": "Available Commands",
+      "searchByMethod": "Search by payment method",
+      "searchByVendor": "Search by vendor",
+      "searchByDescription": "Search by description",
+      "searchByRef": "Search by reference number",
+      "searchByAmount": "Search by amount",
       "tags": {
         "search": "Search",
         "date": "Date",
@@ -1327,7 +1334,7 @@
     "startingNumber": "Starting Number",
     "numberFormat": "Number Format",
     "formatPrefixNumber": "Prefix-Number",
-    "formatNumberPrefix": "Number-Prefix", 
+    "formatNumberPrefix": "Number-Prefix",
     "formatNumberOnly": "Number Only",
     "useSequential": "Use Sequential Numbering",
     "useSequentialDescription": "Generate sequential receipt numbers automatically",
@@ -1338,7 +1345,7 @@
     "templates": {
       "standard": "Standard Receipt",
       "standardDescription": "Traditional receipt format",
-      "detailed": "Detailed Receipt", 
+      "detailed": "Detailed Receipt",
       "detailedDescription": "Includes full trip details",
       "compact": "Compact Receipt",
       "compactDescription": "Minimal information",
@@ -1349,7 +1356,7 @@
     "custom": {
       "layout": "Layout Settings",
       "fontSize": "Font Size",
-      "fontFamily": "Font Family", 
+      "fontFamily": "Font Family",
       "padding": "Padding",
       "backgroundColor": "Background Color",
       "logo": "Logo Settings",
@@ -1699,7 +1706,7 @@
       },
       "scenarios": {
         "conservative": "Conservative (12 months)",
-        "realistic": "Realistic (12 months)", 
+        "realistic": "Realistic (12 months)",
         "optimistic": "Optimistic (12 months)"
       },
       "riskPeriods": {
@@ -1766,7 +1773,7 @@
     },
     "riskLevel": {
       "high": "High Risk",
-      "medium": "Medium Risk", 
+      "medium": "Medium Risk",
       "low": "Low Risk"
     },
     "debtAging": {
@@ -1775,7 +1782,7 @@
       "currentDesc": "Recently incurred debts",
       "days30": "30-60 Days",
       "days30Desc": "Attention needed soon",
-      "days60": "60-90 Days", 
+      "days60": "60-90 Days",
       "days60Desc": "Urgent payment required",
       "days90Plus": "90+ Days",
       "days90PlusDesc": "Critical overdue debts"
@@ -1932,5 +1939,74 @@
       "noPaymentsToProcess": "No payments to process. Please adjust your budget or filters.",
       "somePaymentsFailed": "{{count}} payments failed to process. Please check the error logs."
     }
+  },
+  "update": {
+    "updateAvailable": "Update Available",
+    "downloading": "Downloading Update",
+    "readyToInstall": "Ready to Install",
+    "newVersionAvailable": "A new version {{version}} is available",
+    "downloadingProgress": "Downloading... {{progress}}%",
+    "readyToInstallDescription": "The update has been downloaded and is ready to install",
+    "download": "Download",
+    "remindLater": "Remind Me Later",
+    "installNow": "Install Now",
+    "installLater": "Install Later",
+    "downloadComplete": "Download Complete",
+    "error": "Update Error",
+    "downloadError": "Failed to download update",
+    "installError": "Failed to install update"
+  },
+  "agent": {
+    "title": "Agents (Intermediaries)",
+    "name": "Agent Name",
+    "phone": "Phone Number",
+    "email": "Email Address",
+    "address": "Address",
+    "notes": "Notes",
+    "addNew": "Add New Agent",
+    "edit": "Edit Agent",
+    "delete": "Delete Agent",
+    "deleteConfirm": "Are you sure you want to delete this agent? All linked customers will be unlinked.",
+    "linkedCustomers": "Linked Customers",
+    "addCustomer": "Link Customer",
+    "removeCustomer": "Unlink",
+    "noCustomers": "No customers linked to this agent",
+    "selectCustomer": "Select a customer to add",
+    "searchCustomer": "Search customer...",
+    "createSuccess": "Agent created successfully",
+    "updateSuccess": "Agent updated successfully",
+    "deleteSuccess": "Agent deleted successfully",
+    "customerAdded": "Customer linked successfully",
+    "customerRemoved": "Customer unlinked successfully",
+    "totalCustomers": "Customers Count",
+    "printInvoice": "Print Invoice",
+    "invoiceTitle": "Invoice",
+    "invoiceNumber": "Invoice Number",
+    "invoiceDate": "Date",
+    "invoiceTo": "To Mr/Ms",
+    "discountLabel": "Discount",
+    "discountType": "Discount Type",
+    "discountPercent": "Percentage (%)",
+    "discountAmount": "Fixed Amount (DZD)",
+    "discountValue": "Discount Value",
+    "subtotal": "Subtotal",
+    "discountRow": "Discount",
+    "total": "Grand Total",
+    "amountInWords": "Amount in Words",
+    "signature": "Manager",
+    "confirmPrint": "Confirm Print Invoice",
+    "tripDestination": "Destination",
+    "passengerName": "Passenger Name",
+    "passportNum": "Passport Number",
+    "quantity": "Qty",
+    "unitPrice": "Unit Price",
+    "lineTotal": "Total",
+    "noReservations": "No reservations linked to this agent's customers",
+    "agencyInfo": "Agency Information",
+    "invoices": "Invoices 📑",
+    "newInvoice": "New Invoice",
+    "editInvoice": "Edit Invoice",
+    "noInvoices": "No invoices recorded for this agent",
+    "selectInvoiceCustomers": "Select customers to include in the invoice"
   }
-} 
+}

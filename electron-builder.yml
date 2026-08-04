@@ -1,0 +1,40 @@
+appId: com.iyadber.agencyapp
+productName: Algerian Travel Agency
+directories:
+  output: release
+files:
+  - 'dist/**/*'
+  - 'src/main/**/*'
+  - 'src/generated/**/*'
+  - 'src/preload.js'
+  - 'src/splash.html'
+  - 'src/splash-preload.js'
+  - 'src/assets/**/*'
+  - 'package.json'
+  - 'app-update.yml'
+  - 'dev-app-update.yml'
+  - 'prisma/**/*'
+asarUnpack:
+  - 'prisma/**/*'
+  - '**/node_modules/@prisma/engines/**/*'
+  - '**/node_modules/sqlite3/**/*'
+win:
+  executableName: Algerian Travel Agency
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Algerian Travel Agency
+  uninstallDisplayName: Algerian Travel Agency
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  differentialPackage: true
+  artifactName: Algerian.Travel.Agency-${version}.Setup.${ext}
+publish:
+  provider: github
+  owner: iyadber
+  repo: agency-app
+  private: true

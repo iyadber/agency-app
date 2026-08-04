@@ -14,6 +14,7 @@ const TripDetailsModal = ({ isOpen, onClose, tripId }) => {
   const [isRTL, setIsRTL] = useState(false);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
   const [printContent, setPrintContent] = useState('');
+  const [printType, setPrintType] = useState('overview');
   
   // Drag functionality state
   const [isDragging, setIsDragging] = useState(false);
@@ -121,10 +122,10 @@ const TripDetailsModal = ({ isOpen, onClose, tripId }) => {
 
   // Generate print content when preview is opened
   useEffect(() => {
-    if (showPrintPreview && trip) {
+    if (showPrintPreview && trip && printType === 'overview') {
       generatePrintContent();
     }
-  }, [showPrintPreview, trip]);
+  }, [showPrintPreview, trip, printType]);
 
   // Fetch trip details and costs when modal opens
   useEffect(() => {
@@ -817,6 +818,310 @@ const TripDetailsModal = ({ isOpen, onClose, tripId }) => {
     };
   };
 
+  // Handle printing payments (المقبوضات) tab
+  const handlePrintPayments = () => {
+    if (!trip) return;
+
+    const fPrice = (price) => formatCurrencySync(price);
+
+    // Totals
+    const totalAmount = trip.reservations.reduce((s, r) => s + r.adjusted_price, 0);
+    // calculateTotalPaidUpToDate expects an object with payments array
+    const totalPaid = trip.reservations.reduce((s, r) => s + calculateTotalPaidUpToDate({ payments: r.payments }, new Date().toISOString()), 0);
+    const totalRemaining = trip.reservations.reduce((s, r) => s + computeRemainingBalance(r, new Date().toISOString()), 0);
+
+    const getStatusText = (status) => t(`reservation.status.${status}`);
+    const getStatusClass = (status) => {
+      if (status === 'completed') return 'status-completed';
+      if (status === 'partial') return 'status-partial';
+      return 'status-pending';
+    };
+
+    const tableRows = trip.reservations.map(reservation => {
+      const resTotalPaid = calculateTotalPaidUpToDate({ payments: reservation.payments }, new Date().toISOString());
+      const resRemaining = computeRemainingBalance(reservation, new Date().toISOString());
+      
+      const namesHtml = reservation.customers.map(({ customer }) => `
+        <div class="name-item">
+          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+          ${customer.name} ${customer.surname}
+        </div>
+      `).join('');
+
+      return `<tr>
+        <td>#${reservation.id}</td>
+        <td><div class="names-list">${namesHtml}</div></td>
+        <td>${fPrice(reservation.adjusted_price)}</td>
+        <td class="text-green">${fPrice(resTotalPaid)}</td>
+        <td class="text-red">${fPrice(resRemaining)}</td>
+        <td><span class="status-badge ${getStatusClass(reservation.payment_status)}">${getStatusText(reservation.payment_status)}</span></td>
+      </tr>`;
+    }).join('');
+
+    // Payment method breakdown
+    const methodTotals = {};
+    const methodLabels = { cash: 'نقدي', ccp: 'بريد الجزائر CCP', gold: 'ذهب', hand: 'يد بيد', other: 'أخرى' };
+    trip.reservations.forEach(r => {
+      (r.payments || []).filter(p => p.verification_status !== 'rejected').forEach(p => {
+        const m = p.method || 'other';
+        methodTotals[m] = (methodTotals[m] || 0) + parseFloat(p.amount || 0);
+      });
+    });
+
+    const methodRows = Object.entries(methodTotals).map(([m, v]) =>
+      `<tr><td class="label">${methodLabels[m] || m}</td><td class="value">${fPrice(v)}</td></tr>`
+    ).join('');
+
+    const totalReservations = trip.reservations.length;
+    const totalPassengers = trip.reservations.reduce((t, r) => t + r.customers.length, 0);
+    const collectionRate = totalAmount > 0 ? Math.round((totalPaid / totalAmount) * 100) : 0;
+
+    const content = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>تقرير المقبوضات - رحلة ${trip.location}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;700;800&display=swap');
+    
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: 'Noto Kufi Arabic', 'Segoe UI', Tahoma, sans-serif; 
+      font-size: 11px; 
+      color: #1f2937; 
+      background: #fff; 
+      direction: rtl; 
+      -webkit-print-color-adjust: exact !important; 
+      print-color-adjust: exact !important;
+    }
+    
+    .page { max-width: 210mm; margin: 0 auto; padding: 10mm; }
+    
+    /* Header */
+    .header { 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      border-bottom: 2px solid #e5e7eb; 
+      padding-bottom: 12px; 
+      margin-bottom: 20px; 
+    }
+    .header-info h1 { font-size: 20px; font-weight: 800; color: #111827; margin-bottom: 4px; }
+    .header-info p { font-size: 12px; color: #6b7280; font-weight: 500; }
+    .header-logo { text-align: left; }
+    .header-logo h2 { font-size: 15px; font-weight: 700; color: #2563eb; }
+    
+    /* Top Summary Cards */
+    .summary-grid { display: flex; gap: 15px; margin-bottom: 20px; }
+    .summary-card { 
+      flex: 1; 
+      padding: 12px 15px; 
+      border-radius: 6px; 
+      text-align: right;
+      border: 1px solid #e5e7eb;
+    }
+    .card-green { background-color: #f0fdf4; border-color: #bbf7d0; }
+    .card-blue { background-color: #eff6ff; border-color: #bfdbfe; }
+    .card-red { background-color: #fef2f2; border-color: #fecaca; }
+    
+    .card-green .card-label { color: #166534; }
+    .card-blue .card-label { color: #1e40af; }
+    .card-red .card-label { color: #991b1b; }
+    
+    .card-label { font-size: 11px; font-weight: 700; margin-bottom: 4px; text-transform: uppercase; }
+    .card-value { font-size: 18px; font-weight: 800; color: #111827; }
+    
+    /* Table */
+    table.main { 
+      width: 100%; 
+      border-collapse: separate; 
+      border-spacing: 0;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      overflow: hidden;
+      margin-bottom: 25px; 
+    }
+    table.main th { 
+      background-color: #f8fafc; 
+      padding: 10px 8px; 
+      text-align: right; 
+      font-weight: 700; 
+      color: #334155; 
+      font-size: 10px; 
+      border-bottom: 1px solid #e5e7eb;
+    }
+    table.main td { 
+      padding: 10px 8px; 
+      text-align: right; 
+      font-size: 11px; 
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle; 
+    }
+    table.main tr:last-child td { border-bottom: none; }
+    table.main tbody tr:nth-child(even) { background-color: #f8fafc; }
+    
+    .names-list { display: flex; flex-direction: column; gap: 4px; }
+    .name-item { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+    .name-item svg { width: 12px; height: 12px; color: #9ca3af; }
+    
+    .status-badge { 
+      display: inline-flex; 
+      align-items: center; 
+      padding: 2px 8px; 
+      border-radius: 9999px; 
+      font-size: 9px; 
+      font-weight: 700; 
+    }
+    .status-completed { background-color: #dcfce7; color: #166534; }
+    .status-partial { background-color: #fef9c3; color: #854d0e; }
+    .status-pending { background-color: #fee2e2; color: #991b1b; }
+    
+    .text-green { color: #059669; font-weight: 700; }
+    .text-red { color: #dc2626; font-weight: 700; }
+    .text-blue { color: #2563eb; font-weight: 700; }
+    
+    /* Bottom Summary Sections */
+    .bottom-section {
+      display: flex;
+      gap: 15px;
+      margin-bottom: 25px;
+    }
+    .info-box {
+      flex: 1;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #fff;
+    }
+    .info-box h3 {
+      background-color: #f8fafc;
+      padding: 10px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #334155;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .info-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .info-table td {
+      padding: 8px 12px;
+      border-bottom: 1px dashed #e5e7eb;
+      font-size: 11px;
+    }
+    .info-table tr:last-child td { border-bottom: none; }
+    .info-table td.label { color: #64748b; font-weight: 600; width: 60%; }
+    .info-table td.value { color: #0f172a; font-weight: 700; text-align: left; }
+    .info-table tr.total-row td { background-color: #f8fafc; font-weight: 800; font-size: 12px; }
+    
+    /* Footer */
+    .footer { 
+      margin-top: 30px; 
+      text-align: center; 
+      font-size: 10px; 
+      color: #94a3b8; 
+      padding-top: 12px; 
+      border-top: 1px solid #e5e7eb; 
+      font-weight: 500;
+    }
+    
+    @media print {
+      body { background: #fff; }
+      .page { padding: 0; width: 100%; margin: 0; }
+      .bottom-section { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div class="header-info">
+        <h1>تقرير المقبوضات المالية</h1>
+        <p>الرحلة: ${trip.location} ${trip.season ? '- موسم ' + trip.season + ' هـ' : ''} | تاريخ المغادرة: ${new Date(trip.departure_date).toLocaleDateString('ar-DZ')}</p>
+      </div>
+      <div class="header-logo">
+        <h2>نظام إدارة الوكالة</h2>
+        <p>قسم المالية والحسابات</p>
+      </div>
+    </div>
+    
+    <div class="summary-grid">
+      <div class="summary-card card-green">
+        <div class="card-label">المبلغ الإجمالي</div>
+        <div class="card-value">${fPrice(totalAmount)}</div>
+      </div>
+      <div class="summary-card card-blue">
+        <div class="card-label">إجمالي المقبوضات</div>
+        <div class="card-value">${fPrice(totalPaid)}</div>
+      </div>
+      <div class="summary-card card-red">
+        <div class="card-label">متبقي</div>
+        <div class="card-value">${fPrice(totalRemaining)}</div>
+      </div>
+    </div>
+
+    <table class="main">
+      <thead>
+        <tr>
+          <th style="width: 5%">ID</th>
+          <th style="width: 35%">الاسم</th>
+          <th style="width: 15%">السعر</th>
+          <th style="width: 15%">المقبوضات</th>
+          <th style="width: 15%">متبقي</th>
+          <th style="width: 15%; text-align: center;">حالة الدفع</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${tableRows}
+      </tbody>
+    </table>
+
+    <div class="bottom-section">
+      <div class="info-box">
+        <h3>إحصائيات الرحلة</h3>
+        <table class="info-table">
+          <tr>
+            <td class="label">إجمالي الحجوزات</td>
+            <td class="value">${totalReservations}</td>
+          </tr>
+          <tr>
+            <td class="label">إجمالي عدد المسافرين</td>
+            <td class="value">${totalPassengers}</td>
+          </tr>
+          <tr>
+            <td class="label">نسبة التحصيل المالي</td>
+            <td class="value text-green">${collectionRate}%</td>
+          </tr>
+        </table>
+      </div>
+      
+      <div class="info-box">
+        <h3>تقسيم المقبوضات حسب طريقة الدفع</h3>
+        <table class="info-table">
+          ${methodRows}
+          <tr class="total-row">
+            <td class="label">إجمالي المبالغ المحصلة</td>
+            <td class="value text-blue">${fPrice(totalPaid)}</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer">
+      طبع في: ${new Date().toLocaleDateString('ar-DZ')} على الساعة ${new Date().toLocaleTimeString('ar-DZ')} • نظام إدارة الوكالة
+    </div>
+  </div>
+</body>
+</html>`;
+
+    setPrintContent(content);
+    setPrintType('payments');
+    setShowPrintPreview(true);
+  };
+
   // Early return if modal is not open
   if (!isOpen) return null;
 
@@ -963,7 +1268,10 @@ const TripDetailsModal = ({ isOpen, onClose, tripId }) => {
               <button
                 type="button"
                 className="rounded-full bg-transparent text-white hover:bg-white hover:bg-opacity-20 focus:outline-none p-1.5 transition-colors duration-200"
-                onClick={() => setShowPrintPreview(true)}
+                onClick={() => {
+                  setPrintType('overview');
+                  setShowPrintPreview(true);
+                }}
                 aria-label="Print Trip Details"
                 title="Print Trip Details"
               >
@@ -1508,7 +1816,20 @@ const TripDetailsModal = ({ isOpen, onClose, tripId }) => {
                 {/* Payments Tab */}
                 {activeTab === 'payments' && (
                   <div className="mt-6">
-                    <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">{t('trip.paymentSummary')}</h3>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-medium text-gray-900 dark:text-white">{t('trip.paymentSummary')}</h3>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 border border-transparent rounded-lg hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-all duration-200 shadow-sm hover:shadow-md"
+                        onClick={handlePrintPayments}
+                        title={t('common.print')}
+                      >
+                        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                        </svg>
+                        {t('common.print')}
+                      </button>
+                    </div>
                     
                     {trip.reservations.length > 0 ? (
                       <div className="space-y-6">

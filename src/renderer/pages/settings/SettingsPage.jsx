@@ -300,7 +300,7 @@ const SettingsPage = () => {
   const { t, i18n } = useTranslation();
   const { theme, setTheme, primaryColor, setPrimaryColor, availableColors, fontFamily, setFontFamily, availableFontFamilies, fontSize, setFontSize, availableFontSizes } = useTheme();
   const { success, error: showError, warning } = useNotification();
-  
+
   const [activeTab, setActiveTab] = useState('general');
   const [loading, setLoading] = useState(false);
   const [backupsList, setBackupsList] = useState([]);
@@ -312,6 +312,7 @@ const SettingsPage = () => {
   const [logoPath, setLogoPath] = useState(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [diagnosticData, setDiagnosticData] = useState(null);
+  const [appVersion, setAppVersion] = useState('');
 
   // Load user preferences and backup list when component mounts
   useEffect(() => {
@@ -319,7 +320,19 @@ const SettingsPage = () => {
     fetchBackupsList();
     fetchDatabaseInfo();
     loadLogoPath();
+    fetchAppVersion();
   }, []);
+
+  const fetchAppVersion = async () => {
+    try {
+      if (window.api?.app?.getVersion) {
+        const ver = await window.api.app.getVersion();
+        if (ver) setAppVersion(ver);
+      }
+    } catch (e) {
+      console.error('Error fetching app version:', e);
+    }
+  };
 
   // Handle lock application
   const handleLockApplication = async () => {
@@ -338,7 +351,7 @@ const SettingsPage = () => {
       const currency = await window.api.settings.getCurrencyFormat();
       const date = await window.api.settings.getDateFormat();
       const page = await window.api.settings.getStartupPage();
-      
+
       setCurrencyFormat(currency);
       setDateFormat(date);
       setStartupPage(page);
@@ -405,7 +418,7 @@ const SettingsPage = () => {
   const handleThemeChange = async (newTheme) => {
     setTheme(newTheme);
   };
-  
+
   // Primary color change handler
   const handlePrimaryColorChange = async (newColor) => {
     setPrimaryColor(newColor);
@@ -507,13 +520,13 @@ const SettingsPage = () => {
     const firstConfirm = window.confirm(
       t('settings.clearDatabaseConfirm1')
     );
-    
+
     if (!firstConfirm) return;
-    
+
     const secondConfirm = window.confirm(
       t('settings.clearDatabaseConfirm2')
     );
-    
+
     if (!secondConfirm) return;
 
     setLoading(true);
@@ -598,13 +611,13 @@ const SettingsPage = () => {
     const firstConfirm = window.confirm(
       t('settings.importDatabaseConfirm1')
     );
-    
+
     if (!firstConfirm) return;
-    
+
     const secondConfirm = window.confirm(
       t('settings.importDatabaseConfirm2')
     );
-    
+
     if (!secondConfirm) return;
 
     setLoading(true);
@@ -613,12 +626,12 @@ const SettingsPage = () => {
       if (response.success) {
         const filename = response.importPath.split('/').pop().split('\\').pop();
         const counts = response.recordCounts;
-        
+
         // Check if the imported database is empty
         const totalRecords = counts ? (counts.customers + counts.trips + counts.reservations + counts.payments + (counts.costs || 0)) : 0;
-        
+
         let message = t('settings.importDatabaseSuccess', { filename });
-        
+
         if (totalRecords === 0) {
           message += ' ' + t('settings.importDatabaseEmptyWarning') + ' ';
           setShowManualRefresh(true);
@@ -631,15 +644,15 @@ const SettingsPage = () => {
           if (counts.costs > 0) recordParts.push(`${counts.costs} costs`);
           if (counts.costPayments > 0) recordParts.push(`${counts.costPayments} cost payments`);
           if (counts.notifications > 0) recordParts.push(`${counts.notifications} notifications`);
-          
+
           const recordSummary = `Imported: ${recordParts.join(', ')}`;
           message += ' ' + recordSummary + ' ';
         }
-        
+
         message += t('settings.importDatabaseBackupNote');
-        
+
         success(message);
-        
+
         // Try automatic force reconnect first (without restarting)
         try {
           console.log('Attempting automatic force reconnect after import...');
@@ -650,11 +663,11 @@ const SettingsPage = () => {
         } catch (reconnectError) {
           console.warn('Automatic reconnect failed:', reconnectError);
         }
-        
+
         // Refresh database info to verify the import
         await fetchDatabaseInfo();
         await fetchBackupsList();
-        
+
         // Always show manual refresh options as backup
         setShowManualRefresh(true);
       } else {
@@ -678,13 +691,13 @@ const SettingsPage = () => {
     const firstConfirm = window.confirm(
       t('settings.importCompleteDatabaseConfirm1')
     );
-    
+
     if (!firstConfirm) return;
-    
+
     const secondConfirm = window.confirm(
       t('settings.importCompleteDatabaseConfirm2')
     );
-    
+
     if (!secondConfirm) return;
 
     setLoading(true);
@@ -692,9 +705,9 @@ const SettingsPage = () => {
       const response = await window.api.database.importWithLocalStorage();
       if (response.success) {
         const filename = response.importPath.split('/').pop().split('\\').pop();
-        
+
         let message = t('settings.importCompleteDatabaseSuccess', { filename });
-        
+
         // Restore localStorage data if available
         if (response.localStorageData) {
           try {
@@ -710,11 +723,11 @@ const SettingsPage = () => {
             message += ' ' + t('settings.saudiAccountingDataRestoreError');
           }
         }
-        
+
         message += ' ' + t('settings.importDatabaseBackupNote');
-        
+
         success(message);
-        
+
         // Try automatic force reconnect first (without restarting)
         try {
           console.log('Attempting automatic force reconnect after complete import...');
@@ -725,11 +738,11 @@ const SettingsPage = () => {
         } catch (reconnectError) {
           console.warn('Automatic reconnect failed:', reconnectError);
         }
-        
+
         // Refresh database info to verify the import
         await fetchDatabaseInfo();
         await fetchBackupsList();
-        
+
         // Always show manual refresh options as backup
         setShowManualRefresh(true);
       } else {
@@ -754,7 +767,7 @@ const SettingsPage = () => {
       // Refresh all data
       await fetchDatabaseInfo();
       await fetchBackupsList();
-      
+
       // Force reload the entire window
       window.location.reload();
     } catch (error) {
@@ -958,7 +971,7 @@ const SettingsPage = () => {
       console.log('🔍 UI: Calling updater API...');
       const result = await window.api.updater.checkForUpdates();
       console.log('🔍 UI: Updater API result:', result);
-      
+
       if (!result.success) {
         console.error('❌ UI: Check for updates failed:', result);
         setIsUpdating(false);
@@ -983,12 +996,12 @@ const SettingsPage = () => {
     console.log('⬇️ UI: Starting download process...');
     setLoading(true);
     setDownloadProgress(0); // Reset progress to 0
-    
+
     try {
       console.log('⬇️ UI: Calling download API...');
       const result = await window.api.updater.downloadUpdate();
       console.log('⬇️ UI: Download API result:', result);
-      
+
       if (!result.success) {
         console.error('❌ UI: Download failed:', result);
         setLoading(false);
@@ -1177,61 +1190,64 @@ const SettingsPage = () => {
         <div className="border-b border-gray-200 dark:border-gray-700">
           <nav className="flex -mb-px overflow-x-auto">
             <button
-              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${
-                activeTab === 'general'
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'general'
                   ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
+                }`}
               onClick={() => setActiveTab('general')}
             >
               {t('settings.general')}
             </button>
             <button
-              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${
-                activeTab === 'security'
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'security'
                   ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
+                }`}
               onClick={() => setActiveTab('security')}
             >
               {t('settings.security')}
             </button>
             <button
-              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${
-                activeTab === 'database'
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'database'
                   ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
+                }`}
               onClick={() => setActiveTab('database')}
             >
               {t('settings.database')}
             </button>
             <button
-              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${
-                activeTab === 'activation'
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'sync'
                   ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
+                }`}
+              onClick={() => setActiveTab('sync')}
+            >
+              {t('settings.sync.title')}
+            </button>
+            <button
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'activation'
+                  ? 'border-blue-500 text-blue-600 dark:text-blue-400'
+                  : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+                }`}
               onClick={() => setActiveTab('activation')}
             >
               {t('settings.activation')}
             </button>
             <button
-              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${
-                activeTab === 'updates'
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'updates'
                   ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
+                }`}
               onClick={() => setActiveTab('updates')}
             >
               {t('settings.updates')}
             </button>
             <button
-              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${
-                activeTab === 'about'
+              className={`py-3 sm:py-4 px-4 sm:px-6 border-b-2 font-medium text-sm focus:outline-none whitespace-nowrap ${activeTab === 'about'
                   ? 'border-blue-500 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-              }`}
+                }`}
               onClick={() => setActiveTab('about')}
             >
               {t('settings.about')}
@@ -1249,31 +1265,28 @@ const SettingsPage = () => {
                 </h2>
                 <div className="flex flex-wrap gap-2 sm:gap-4">
                   <button
-                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${
-                      i18n.language === 'en'
+                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${i18n.language === 'en'
                         ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200'
                         : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    }`}
+                      }`}
                     onClick={() => handleLanguageChange('en')}
                   >
                     English
                   </button>
                   <button
-                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${
-                      i18n.language === 'ar'
+                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${i18n.language === 'ar'
                         ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200'
                         : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    }`}
+                      }`}
                     onClick={() => handleLanguageChange('ar')}
                   >
                     العربية
                   </button>
                   <button
-                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${
-                      i18n.language === 'fr'
+                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${i18n.language === 'fr'
                         ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200'
                         : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    }`}
+                      }`}
                     onClick={() => handleLanguageChange('fr')}
                   >
                     Français
@@ -1287,21 +1300,19 @@ const SettingsPage = () => {
                 </h2>
                 <div className="flex flex-wrap gap-2 sm:gap-4">
                   <button
-                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${
-                      theme === 'light'
+                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${theme === 'light'
                         ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200'
                         : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    }`}
+                      }`}
                     onClick={() => handleThemeChange('light')}
                   >
                     {t('app.theme.light')}
                   </button>
                   <button
-                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${
-                      theme === 'dark'
+                    className={`px-3 sm:px-4 py-2 rounded-md text-sm sm:text-base min-h-[40px] ${theme === 'dark'
                         ? 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200'
                         : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    }`}
+                      }`}
                     onClick={() => handleThemeChange('dark')}
                   >
                     {t('app.theme.dark')}
@@ -1317,21 +1328,20 @@ const SettingsPage = () => {
                   {availableColors.map((color) => (
                     <button
                       key={color.id}
-                      className={`p-2 rounded-md flex flex-col items-center justify-center transition-all duration-200 ${
-                        primaryColor === color.id
+                      className={`p-2 rounded-md flex flex-col items-center justify-center transition-all duration-200 ${primaryColor === color.id
                           ? 'ring-2 ring-offset-2 dark:ring-offset-gray-800 ring-primary-500'
                           : 'hover:bg-gray-50 dark:hover:bg-gray-700'
-                      }`}
+                        }`}
                       onClick={() => handlePrimaryColorChange(color.id)}
                     >
-                      <div 
-                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-full mb-1 sm:mb-2" 
-                        style={{ 
-                          backgroundColor: color.id === 'blue' ? '#0ea5e9' : 
-                                          color.id === 'green' ? '#22c55e' : 
-                                          color.id === 'purple' ? '#a855f7' : 
-                                          color.id === 'orange' ? '#f97316' : 
-                                          color.id === 'red' ? '#ef4444' : '#0ea5e9'
+                      <div
+                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-full mb-1 sm:mb-2"
+                        style={{
+                          backgroundColor: color.id === 'blue' ? '#0ea5e9' :
+                            color.id === 'green' ? '#22c55e' :
+                              color.id === 'purple' ? '#a855f7' :
+                                color.id === 'orange' ? '#f97316' :
+                                  color.id === 'red' ? '#ef4444' : '#0ea5e9'
                         }}
                       />
                       <span className="text-xs sm:text-sm text-gray-700 dark:text-gray-300">{color.name}</span>
@@ -1344,7 +1354,7 @@ const SettingsPage = () => {
                 <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
                   {t('settings.fontSettings')}
                 </h2>
-                
+
                 {/* Font Family */}
                 <div className="mb-4">
                   <label htmlFor="font-family" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1363,7 +1373,7 @@ const SettingsPage = () => {
                     ))}
                   </select>
                 </div>
-                
+
                 {/* Font Size */}
                 <div className="mb-4">
                   <label htmlFor="font-size" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1392,11 +1402,11 @@ const SettingsPage = () => {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center">
                       <div className="h-12 w-12 rounded-xl flex items-center justify-center text-white non-draggable overflow-hidden mr-4">
-                        <img 
-                          src={logoPath || '../../assets/logo.png'} 
-                          alt="Current Logo" 
-                          className="h-8 w-8 object-cover" 
-                          onError={(e) => { 
+                        <img
+                          src={logoPath || '../../assets/logo.png'}
+                          alt="Current Logo"
+                          className="h-8 w-8 object-cover"
+                          onError={(e) => {
                             e.target.style.display = 'none';
                             e.target.parentElement.innerHTML += '<span class="text-lg font-bold">A</span>';
                           }}
@@ -1490,7 +1500,7 @@ const SettingsPage = () => {
                 <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
                   {t('settings.preferences')}
                 </h2>
-                
+
                 {/* Currency Format */}
                 <div className="mb-4">
                   <label htmlFor="currency-format" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1507,7 +1517,7 @@ const SettingsPage = () => {
                     <option value="EUR">{t('settings.currencyOptions.EUR')}</option>
                   </select>
                 </div>
-                
+
                 {/* Date Format */}
                 <div className="mb-4">
                   <label htmlFor="date-format" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1524,7 +1534,7 @@ const SettingsPage = () => {
                     <option value="YYYY-MM-DD">{t('settings.dateOptions.YYYY-MM-DD')}</option>
                   </select>
                 </div>
-                
+
                 {/* Startup Page */}
                 <div className="mb-4">
                   <label htmlFor="startup-page" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -1725,7 +1735,7 @@ const SettingsPage = () => {
                     </div>
                   </div>
                 </div>
-                
+
                 {/* Database-only Export/Import */}
                 <div className="mb-4">
                   <h3 className="text-md font-medium text-gray-800 dark:text-gray-200 mb-2">
@@ -1792,7 +1802,7 @@ const SettingsPage = () => {
                     </div>
                   </div>
                 </div>
-                
+
                 <div>
                   <h3 className="text-md font-medium text-gray-800 dark:text-gray-200 mb-2">
                     Complete Backup (Database + Saudi Accounting)
@@ -1943,19 +1953,19 @@ const SettingsPage = () => {
                           {diagnosticData.exists ? t('settings.diagnosticExists') : t('settings.diagnosticNotFound')}
                         </span>
                       </div>
-                      
+
                       {diagnosticData.exists && (
                         <>
                           <div>
                             <span className="font-medium">{t('settings.diagnosticSize')}:</span>
                             <span className="ml-2">{Math.round(diagnosticData.size / 1024)} KB</span>
                           </div>
-                          
+
                           <div>
                             <span className="font-medium">{t('settings.diagnosticTablesFound')}:</span>
                             <span className="ml-2">{diagnosticData.tables.join(', ') || t('settings.diagnosticNone')}</span>
                           </div>
-                          
+
                           <div>
                             <span className="font-medium">{t('settings.diagnosticRecordCounts')}:</span>
                             <div className="ml-2 grid grid-cols-2 gap-2 mt-1">
@@ -1966,7 +1976,7 @@ const SettingsPage = () => {
                               ))}
                             </div>
                           </div>
-                          
+
                           {diagnosticData.queryTest && (
                             <div>
                               <span className="font-medium">{t('settings.diagnosticQueryTest')}:</span>
@@ -1975,7 +1985,7 @@ const SettingsPage = () => {
                               </span>
                             </div>
                           )}
-                          
+
                           {diagnosticData.errors && diagnosticData.errors.length > 0 && (
                             <div>
                               <span className="font-medium text-red-600">{t('settings.diagnosticErrors')}:</span>
@@ -2049,6 +2059,13 @@ const SettingsPage = () => {
             </div>
           )}
 
+          {/* Sync Settings */}
+          {activeTab === 'sync' && (
+            <div className="space-y-6 sm:space-y-8">
+              <SyncSettings />
+            </div>
+          )}
+
           {/* Activation Settings */}
           {activeTab === 'activation' && (
             <div className="space-y-6 sm:space-y-8">
@@ -2078,7 +2095,7 @@ const SettingsPage = () => {
                         <strong>{t('app.title')}</strong>
                       </p>
                       <p className="text-sm text-gray-500 dark:text-gray-400">
-                        {t('settings.version')}: {updateStatus?.currentVersion || '1.0.0'}
+                        {t('settings.version')}: {appVersion || updateStatus?.currentVersion || '1.8.0'}
                       </p>
                       {updateStatus?.lastCheckedAt && (
                         <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -2131,7 +2148,7 @@ const SettingsPage = () => {
                     </div>
                   </div>
                 </div>
-                
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   <div>
                     <label htmlFor="github-owner" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -2162,7 +2179,7 @@ const SettingsPage = () => {
                     />
                   </div>
                 </div>
-                
+
                 <div className="mb-4">
                   <label htmlFor="github-token" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     {t('settings.githubToken')}
@@ -2177,9 +2194,9 @@ const SettingsPage = () => {
                     disabled={loading}
                   />
                 </div>
-                
+
                 <div className="flex flex-col sm:flex-row gap-3">
-                <button
+                  <button
                     className="bg-purple-600 hover:bg-purple-700 text-white py-2 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base flex items-center justify-center gap-2"
                     onClick={handleSetRepository}
                     disabled={loading || !githubOwner.trim() || !githubRepo.trim()}
@@ -2240,11 +2257,10 @@ const SettingsPage = () => {
 
                 {/* Connection Status */}
                 {connectionStatus && (
-                  <div className={`mt-4 p-3 rounded-lg ${
-                    connectionStatus === 'success' 
-                      ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800' 
+                  <div className={`mt-4 p-3 rounded-lg ${connectionStatus === 'success'
+                      ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800'
                       : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800'
-                  }`}>
+                    }`}>
                     <div className="flex items-center">
                       <div className="flex-shrink-0">
                         {connectionStatus === 'success' ? (
@@ -2258,13 +2274,12 @@ const SettingsPage = () => {
                         )}
                       </div>
                       <div className="ml-3">
-                        <p className={`text-sm ${
-                          connectionStatus === 'success' 
-                            ? 'text-green-800 dark:text-green-200' 
+                        <p className={`text-sm ${connectionStatus === 'success'
+                            ? 'text-green-800 dark:text-green-200'
                             : 'text-red-800 dark:text-red-200'
-                        }`}>
-                          {connectionStatus === 'success' 
-                            ? t('settings.connectionSuccessful') 
+                          }`}>
+                          {connectionStatus === 'success'
+                            ? t('settings.connectionSuccessful')
                             : t('settings.connectionFailed')}
                         </p>
                       </div>
@@ -2278,13 +2293,13 @@ const SettingsPage = () => {
                 <h2 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
                   {t('settings.updateActions')}
                 </h2>
-                
+
                 <div className="space-y-4">
                   {/* Check for Updates */}
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button
                       className="bg-blue-600 hover:bg-blue-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base flex items-center justify-center gap-2"
-                  onClick={handleCheckForUpdates}
+                      onClick={handleCheckForUpdates}
                       disabled={loading || isUpdating}
                     >
                       {isUpdating ? (
@@ -2301,12 +2316,12 @@ const SettingsPage = () => {
                         </>
                       )}
                     </button>
-                    
+
                     <button
                       className="bg-green-600 hover:bg-green-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base flex items-center justify-center gap-2"
                       onClick={handleGetLatestRelease}
-                  disabled={loading}
-                >
+                      disabled={loading}
+                    >
                       {loading ? (
                         <>
                           <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-b-2 border-white"></div>
@@ -2321,7 +2336,7 @@ const SettingsPage = () => {
                         </>
                       )}
                     </button>
-                    
+
                     <button
                       className="bg-purple-600 hover:bg-purple-700 text-white py-2.5 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px] text-sm sm:text-base flex items-center justify-center gap-2"
                       onClick={handleGetAllReleases}
@@ -2340,8 +2355,8 @@ const SettingsPage = () => {
                           {t('settings.viewReleases')}
                         </>
                       )}
-                </button>
-              </div>
+                    </button>
+                  </div>
 
                   {/* Download Progress */}
                   {(downloadProgress >= 0 && downloadProgress < 100 && updateInfo && updateStatus?.isUpdateAvailable) && (
@@ -2355,8 +2370,8 @@ const SettingsPage = () => {
                         </span>
                       </div>
                       <div className="w-full bg-blue-200 rounded-full h-2 dark:bg-blue-800">
-                        <div 
-                          className="bg-blue-600 h-2 rounded-full transition-all duration-300" 
+                        <div
+                          className="bg-blue-600 h-2 rounded-full transition-all duration-300"
                           style={{ width: `${Math.max(downloadProgress, 2)}%` }}
                         ></div>
                       </div>
@@ -2396,8 +2411,8 @@ const SettingsPage = () => {
                               onClick={handleDownloadUpdate}
                               disabled={loading || updateStatus?.isUpdateDownloaded}
                             >
-                              {updateStatus?.isUpdateDownloaded 
-                                ? t('settings.updateDownloaded') 
+                              {updateStatus?.isUpdateDownloaded
+                                ? t('settings.updateDownloaded')
                                 : (loading ? t('settings.downloading') : t('settings.downloadUpdate'))}
                             </button>
                             {updateStatus?.isUpdateDownloaded && (
@@ -2467,8 +2482,12 @@ const SettingsPage = () => {
                 <h2 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mb-2">
                   {t('app.title')}
                 </h2>
-                <p className="text-gray-600 dark:text-gray-400 text-sm sm:text-base">Version 1.0.0</p>
-                <p className="mt-4 text-gray-600 dark:text-gray-400 text-sm sm:text-base">© 2025 IYAD BER</p>
+                <p className="text-gray-600 dark:text-gray-400 text-sm sm:text-base">
+                  Version {appVersion || updateStatus?.currentVersion || '1.8.0'}
+                </p>
+                <p className="mt-4 text-gray-600 dark:text-gray-400 text-sm sm:text-base">
+                  © {new Date().getFullYear()} IYAD BER
+                </p>
               </div>
             </div>
           )}

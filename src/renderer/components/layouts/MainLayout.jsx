@@ -11,6 +11,7 @@ import logo from '../../assets/logo.png';
 export const PAGES = {
   HOME: 'home',
   CUSTOMERS: 'customers',
+  AGENTS: 'agents',
   TRIPS: 'trips',
   RESERVATIONS: 'reservations',
   PAYMENTS: 'payments',
@@ -42,7 +43,7 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
   useEffect(() => {
     const currentLang = i18n.language;
     setIsRTL(currentLang === 'ar');
-    
+
     // Set document direction based on language
     document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
   }, [i18n.language]);
@@ -58,7 +59,7 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
 
     checkScreenSize();
     window.addEventListener('resize', checkScreenSize);
-    
+
     return () => {
       window.removeEventListener('resize', checkScreenSize);
     };
@@ -81,21 +82,21 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
   // Handle page transitions
   const handleChangePage = (page) => {
     if (page === currentPage) return;
-    
+
     setPageTransition({
       isTransitioning: true,
       nextPage: page,
     });
-    
+
     // Close mobile menu when changing pages
     if (isMobile && mobileMenuOpen) {
       setMobileMenuOpen(false);
     }
-    
+
     // Wait for exit animation to complete
     setTimeout(() => {
       onChangePage(page);
-      
+
       // Wait a bit before starting entrance animation
       setTimeout(() => {
         setPageTransition({
@@ -144,13 +145,13 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
               )}
             </button>
             <div className="h-8 w-8 rounded-xl flex items-center justify-center text-white non-draggable overflow-hidden mx-3"
-            style={{width: '100px', height: '100px'}}>
-              <img 
-                src={logoPath || logo} 
-                alt="Logo" 
-                style={sidebarCollapsed ? undefined :{ width: '90%', height: '90%' } }
-                className="h-6 w-6 object-cover" 
-                onError={(e) => { 
+              style={{ width: '100px', height: '100px' }}>
+              <img
+                src={logoPath || logo}
+                alt="Logo"
+                style={sidebarCollapsed ? undefined : { width: '90%', height: '90%' }}
+                className="h-6 w-6 object-cover"
+                onError={(e) => {
                   e.target.style.display = 'none';
                   e.target.parentElement.innerHTML += '<span class="text-lg font-bold">A</span>';
                 }}
@@ -168,7 +169,7 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
 
       {/* Mobile menu overlay */}
       {isMobile && mobileMenuOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-black bg-opacity-50 z-30"
           onClick={() => setMobileMenuOpen(false)}
         ></div>
@@ -176,24 +177,23 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
 
       {/* Sidebar - positioned based on language direction and device */}
       <div
-        className={`${
-          isMobile 
+        className={`${isMobile
             ? `fixed inset-y-0 ${isRTL ? 'right-0' : 'left-0'} z-40 w-64 transform ${mobileMenuOpen ? 'translate-x-0' : isRTL ? 'translate-x-full' : '-translate-x-full'}`
             : `${sidebarCollapsed ? 'w-20' : 'w-72'} transition-all duration-300 ease-bounce fixed h-full z-30 ${isRTL ? 'right-0' : 'left-0'}`
-        } transition-all duration-300 ease-out`}
+          } transition-all duration-300 ease-out`}
       >
         {/* Glass effect container */}
         <div className="absolute inset-0 md:inset-2 rounded-none md:rounded-2xl bg-white dark:bg-gray-800 shadow-xl backdrop-blur-sm bg-opacity-80 dark:bg-opacity-70 border-r md:border border-white/20 dark:border-gray-700/30 flex flex-col h-full overflow-hidden">
           {/* Logo and app title - only on desktop */}
-          <div className="p-5 hidden md:flex items-center justify-center border-b border-gray-100 dark:border-gray-700/50" style={{flexDirection: 'column'}}>
+          <div className="p-5 hidden md:flex items-center justify-center border-b border-gray-100 dark:border-gray-700/50" style={{ flexDirection: 'column' }}>
             <div className="h-12 w-12 rounded-xl flex items-center justify-center text-white non-draggable overflow-hidden"
-            style={{width: '100px', height: '100px'}}>
-              <img 
-                src={logoPath || logo} 
-                alt="Logo" 
-                style={sidebarCollapsed ? undefined :{ width: '90%', height: '90%' } }
-                className="h-8 w-8 object-cover transform hover:scale-110 transition-transform duration-300" 
-                onError={(e) => { 
+              style={{ width: '100px', height: '100px' }}>
+              <img
+                src={logoPath || logo}
+                alt="Logo"
+                style={sidebarCollapsed ? undefined : { width: '90%', height: '90%' }}
+                className="h-8 w-8 object-cover transform hover:scale-110 transition-transform duration-300"
+                onError={(e) => {
                   e.target.style.display = 'none';
                   e.target.parentElement.innerHTML += '<span class="text-2xl font-bold">A</span>';
                 }}
@@ -213,10 +213,10 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
                 {getGreeting()}
               </h2>
               <p className="text-sm text-gray-500 dark:text-gray-400">
-                {new Date().toLocaleDateString(i18n.language, { 
-                  weekday: 'long', 
-                  month: 'short', 
-                  day: 'numeric' 
+                {new Date().toLocaleDateString(i18n.language, {
+                  weekday: 'long',
+                  month: 'short',
+                  day: 'numeric'
                 })}
               </p>
             </div>
@@ -243,6 +243,14 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
                 label={t('nav.customers')}
                 active={currentPage === PAGES.CUSTOMERS}
                 onClick={() => handleChangePage(PAGES.CUSTOMERS)}
+                collapsed={sidebarCollapsed && !isMobile}
+                isRTL={isRTL}
+              />
+              <NavItem
+                icon="briefcase"
+                label={t('nav.agents')}
+                active={currentPage === PAGES.AGENTS}
+                onClick={() => handleChangePage(PAGES.AGENTS)}
                 collapsed={sidebarCollapsed && !isMobile}
                 isRTL={isRTL}
               />
@@ -318,13 +326,13 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
                 collapsed={sidebarCollapsed && !isMobile}
                 isRTL={isRTL}
               />
-              
+
               <div className={`mt-8 mb-4 px-3 ${sidebarCollapsed && !isMobile ? 'text-center' : ''}`}>
                 <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                   {sidebarCollapsed && !isMobile ? '' : t('nav.preferences')}
                 </span>
               </div>
-              
+
               <NavItem
                 icon="cog"
                 label={t('nav.settings')}
@@ -369,13 +377,12 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
       </div>
 
       {/* Main content - margin based on language direction */}
-      <div className={`flex-1 flex flex-col transition-all duration-300 ease-out ${
-        isMobile 
+      <div className={`flex-1 flex flex-col transition-all duration-300 ease-out ${isMobile
           ? 'mt-16' // Add top margin for mobile header
-          : sidebarCollapsed 
-            ? isRTL ? 'mr-20' : 'ml-20' 
+          : sidebarCollapsed
+            ? isRTL ? 'mr-20' : 'ml-20'
             : isRTL ? 'mr-72' : 'ml-72'
-      }`}>
+        }`}>
         {/* Desktop header */}
         <header className="hidden md:flex bg-white dark:bg-gray-800 shadow-sm px-6 py-4 justify-between items-center draggable z-10">
           <div className="flex items-center">
@@ -392,13 +399,12 @@ const MainLayout = ({ children, currentPage, onChangePage }) => {
             <WindowControls />
           </div>
         </header>
-        
+
         {/* Main content with animation */}
-        <main className={`flex-1 p-4 sm:p-6 bg-gray-50 dark:bg-gray-900 transition-all duration-300 ease-out ${
-          pageTransition.isTransitioning 
-            ? 'opacity-0 transform translate-y-4' 
+        <main className={`flex-1 p-4 sm:p-6 bg-gray-50 dark:bg-gray-900 transition-all duration-300 ease-out ${pageTransition.isTransitioning
+            ? 'opacity-0 transform translate-y-4'
             : 'opacity-100 transform translate-y-0'
-        } ${isAnyModalOpen ? 'overflow-hidden' : 'overflow-auto'}`}>
+          } ${isAnyModalOpen ? 'overflow-hidden' : 'overflow-auto'}`}>
           {children}
         </main>
       </div>
@@ -415,18 +421,16 @@ const NavItem = ({ icon, label, active, onClick, collapsed, isRTL }) => {
     <li>
       <button
         onClick={onClick}
-        className={`flex items-center w-full px-4 py-3 rounded-xl transition-all duration-300 ${
-          active
+        className={`flex items-center w-full px-4 py-3 rounded-xl transition-all duration-300 ${active
             ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/50 dark:text-primary-200 shadow-sm'
             : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700/50'
-        } ${collapsed ? 'justify-center' : ''}`}
+          } ${collapsed ? 'justify-center' : ''}`}
       >
         <span className={`flex items-center justify-center ${collapsed ? 'w-10 h-10' : 'w-6 h-6'} ${active ? 'transform scale-110' : ''} transition-all duration-300`}>
-          <IconForName 
-            name={icon} 
-            className={`transition-all duration-300 ${
-              collapsed ? 'w-7 h-7' : 'w-5 h-5'
-            } ${active ? 'text-primary-600 dark:text-primary-400' : ''}`} 
+          <IconForName
+            name={icon}
+            className={`transition-all duration-300 ${collapsed ? 'w-7 h-7' : 'w-5 h-5'
+              } ${active ? 'text-primary-600 dark:text-primary-400' : ''}`}
           />
         </span>
         {!collapsed && (
@@ -473,6 +477,8 @@ const IconForName = ({ name, className = '' }) => {
       return <BalanceIcon className={`w-5 h-5 ${className}`} />;
     case 'cog':
       return <CogIcon className={`w-5 h-5 ${className}`} />;
+    case 'briefcase':
+      return <BriefcaseIcon className={`w-5 h-5 ${className}`} />;
     default:
       return null;
   }
@@ -560,6 +566,12 @@ const ExclamationTriangleIcon = ({ className }) => (
 const BalanceIcon = ({ className }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
+  </svg>
+);
+
+const BriefcaseIcon = ({ className }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
   </svg>
 );
 

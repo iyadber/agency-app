@@ -22,17 +22,18 @@ if (require('electron-squirrel-startup')) {
 // Keep a global reference of the window objects to avoid garbage collection
 let mainWindow = null;
 let splashWindow = null;
+let receiptWindow = null;
 
 // Get the path to the app data directory
 const getAppDataPath = () => {
   const userDataPath = app.getPath('userData');
   const backupsDirPath = path.join(userDataPath, 'backups');
-  
+
   // Create backups directory if it doesn't exist
   if (!fs.existsSync(backupsDirPath)) {
     fs.mkdirSync(backupsDirPath, { recursive: true });
   }
-  
+
   return {
     userDataPath,
     backupsDirPath
@@ -74,7 +75,7 @@ const createSplashWindow = () => {
   // Show splash window when ready
   splashWindow.once('ready-to-show', () => {
     splashWindow.show();
-    
+
     // Start creating the main window after splash is shown
     setTimeout(() => {
       createMainWindow();
@@ -108,7 +109,7 @@ const createMainWindow = () => {
   // Load the HTML file - either from dist (webpack) or from src
   const distIndexPath = path.join(__dirname, '../../dist/index.html');
   const srcIndexPath = path.join(__dirname, '../index.html');
-  
+
   try {
     // Try to load the webpack-built version first
     const fs = require('fs');
@@ -131,7 +132,7 @@ const createMainWindow = () => {
       // Hide splash window with fade effect
       if (splashWindow && !splashWindow.isDestroyed()) {
         splashWindow.webContents.send('splash:close');
-        
+
         // Close splash after a short delay for smooth transition
         setTimeout(() => {
           if (splashWindow && !splashWindow.isDestroyed()) {
@@ -139,10 +140,10 @@ const createMainWindow = () => {
           }
         }, 300);
       }
-      
+
       // Show main window
       mainWindow.show();
-      
+
       // Open DevTools in development mode
       if (process.env.NODE_ENV === 'development') {
         mainWindow.webContents.openDevTools();
@@ -157,6 +158,60 @@ const createMainWindow = () => {
     if (splashWindow && !splashWindow.isDestroyed()) {
       splashWindow.close();
     }
+  });
+};
+
+const createReceiptWindow = (data) => {
+  // If window already exists, focus it and update data
+  if (receiptWindow) {
+    if (receiptWindow.isMinimized()) receiptWindow.restore();
+    receiptWindow.focus();
+    receiptWindow.webContents.send('receipt:data', data);
+    return;
+  }
+
+  // Create the receipt editor window
+  receiptWindow = new BrowserWindow({
+    width: 1200,
+    height: 900,
+    minWidth: 800,
+    minHeight: 600,
+    title: 'Receipt Editor - Advanced Mode',
+    icon: path.join(__dirname, '../assets/logo.png'),
+    webPreferences: {
+      preload: path.join(__dirname, '../preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+    autoHideMenuBar: true,
+    show: false,
+  });
+
+  // Determine the path to load
+  const distIndexPath = path.join(__dirname, '../../dist/index.html');
+  const srcIndexPath = path.join(__dirname, '../index.html');
+  const indexPath = fs.existsSync(distIndexPath) ? distIndexPath : srcIndexPath;
+
+  // Load the app with receipt-editor mode
+  // We use loadURL with query parameters to signal the renderer to show the editor
+  receiptWindow.loadURL(`file://${indexPath}?mode=receipt-editor`);
+
+  // Show window when ready and send initial data
+  receiptWindow.once('ready-to-show', () => {
+    receiptWindow.show();
+    // Small delay to ensure React has mounted and set up listeners
+    setTimeout(() => {
+      receiptWindow.webContents.send('receipt:data', data);
+    }, 500);
+  });
+
+  // Open DevTools in development mode
+  if (process.env.NODE_ENV === 'development') {
+    receiptWindow.webContents.openDevTools();
+  }
+
+  receiptWindow.on('closed', () => {
+    receiptWindow = null;
   });
 };
 
@@ -195,6 +250,12 @@ const initializeIPCHandlers = async () => {
     ipcMain.handle('window:isMaximized', () => {
       if (mainWindow) return mainWindow.isMaximized();
       return false;
+    });
+
+    // Receipt Window handlers
+    ipcMain.handle('receipt:open', (_, data) => {
+      createReceiptWindow(data);
+      return true;
     });
 
     // App control handlers
@@ -244,12 +305,12 @@ const initializeIPCHandlers = async () => {
         if (!hashedPassword) {
           return { success: false, error: 'No password set' };
         }
-        
+
         const isCurrentValid = await bcrypt.compare(currentPassword, hashedPassword);
         if (!isCurrentValid) {
           return { success: false, error: 'Current password is incorrect' };
         }
-        
+
         const saltRounds = 12;
         const newHashedPassword = await bcrypt.hash(newPassword, saltRounds);
         store.set('appPassword', newHashedPassword);
@@ -455,26 +516,26 @@ const initializeIPCHandlers = async () => {
       try {
         const { backupsDirPath } = getAppDataPath();
         const dbPath = getDatabasePath();
-        
+
         console.log(`Backup: Using database path: ${dbPath}`);
         console.log(`Backup: Database exists: ${fs.existsSync(dbPath)}`);
         if (fs.existsSync(dbPath)) {
           console.log(`Backup: Database size: ${fs.statSync(dbPath).size} bytes`);
         }
-        
+
         // Create a backup with timestamp
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
         const backupFileName = `backup-${timestamp}.db`;
         const backupPath = path.join(backupsDirPath, backupFileName);
-        
+
         console.log(`Backup: Creating backup at: ${backupPath}`);
-        
+
         // Copy the database file to the backups directory
         await fsPromises.copyFile(dbPath, backupPath);
-        
+
         console.log(`Backup: Backup created successfully, size: ${fs.statSync(backupPath).size} bytes`);
-        
+
         return { success: true, message: 'Database backed up successfully', path: backupPath };
       } catch (error) {
         console.error('Error backing up database:', error);
@@ -485,10 +546,10 @@ const initializeIPCHandlers = async () => {
     ipcMain.handle('database:getBackupsList', async () => {
       try {
         const { backupsDirPath } = getAppDataPath();
-        
+
         // Read the backups directory
         const files = await fsPromises.readdir(backupsDirPath);
-        
+
         // Get file stats for each backup
         const backups = await Promise.all(
           files
@@ -496,12 +557,12 @@ const initializeIPCHandlers = async () => {
             .map(async (file, index) => {
               const filePath = path.join(backupsDirPath, file);
               const stats = await fsPromises.stat(filePath);
-              
+
               // Extract date from filename (backup-YYYY-MM-DDTHH-MM-SS.db)
               const dateMatch = file.match(/backup-(.+)\.db/);
               const dateStr = dateMatch ? dateMatch[1].replace(/-/g, ':') : '';
               const date = dateStr ? new Date(dateStr).toLocaleString() : stats.mtime.toLocaleString();
-              
+
               return {
                 id: index + 1,
                 name: file,
@@ -511,10 +572,10 @@ const initializeIPCHandlers = async () => {
               };
             })
         );
-        
+
         // Sort backups by date (newest first)
         backups.sort((a, b) => new Date(b.date) - new Date(a.date));
-        
+
         return { success: true, data: backups };
       } catch (error) {
         console.error('Error getting backups list:', error);
@@ -526,42 +587,42 @@ const initializeIPCHandlers = async () => {
       try {
         const { backupsDirPath } = getAppDataPath();
         const dbPath = getDatabasePath();
-        
+
         console.log(`Restore: Target database path: ${dbPath}`);
         console.log(`Restore: Current database exists: ${fs.existsSync(dbPath)}`);
         if (fs.existsSync(dbPath)) {
           console.log(`Restore: Current database size: ${fs.statSync(dbPath).size} bytes`);
         }
-        
+
         // Get the full path of the backup file
         const backupPath = path.join(backupsDirPath, backupFileName);
-        
+
         console.log(`Restore: Backup file path: ${backupPath}`);
-        
+
         // Check if backup file exists
         if (!fs.existsSync(backupPath)) {
           console.error(`Restore: Backup file not found: ${backupPath}`);
           throw new Error(`Backup file not found: ${backupFileName}`);
         }
-        
+
         console.log(`Restore: Backup file size: ${fs.statSync(backupPath).size} bytes`);
-        
+
         // Create a backup of the current database before restoring
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
         const currentBackupFileName = `pre-restore-${timestamp}.db`;
         const currentBackupPath = path.join(backupsDirPath, currentBackupFileName);
-        
+
         // Copy the current database to a pre-restore backup
         console.log(`Restore: Creating pre-restore backup at: ${currentBackupPath}`);
         await fsPromises.copyFile(dbPath, currentBackupPath);
-        
+
         // Restore the database from the backup
         console.log(`Restore: Copying backup to database location`);
         await fsPromises.copyFile(backupPath, dbPath);
-        
+
         console.log(`Restore: Restore completed, new database size: ${fs.statSync(dbPath).size} bytes`);
-        
+
         return { success: true, message: 'Database restored successfully' };
       } catch (error) {
         console.error('Error restoring database:', error);
@@ -575,37 +636,37 @@ const initializeIPCHandlers = async () => {
         // Create a backup before clearing (for safety)
         const { backupsDirPath } = getAppDataPath();
         const dbPath = getDatabasePath();
-        
+
         console.log(`Clear: Using database path: ${dbPath}`);
         console.log(`Clear: Database exists: ${fs.existsSync(dbPath)}`);
         if (fs.existsSync(dbPath)) {
           console.log(`Clear: Database size before clear: ${fs.statSync(dbPath).size} bytes`);
         }
-        
+
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
         const preDeleteBackupFileName = `pre-clear-${timestamp}.db`;
         const preDeleteBackupPath = path.join(backupsDirPath, preDeleteBackupFileName);
-        
+
         console.log(`Clear: Creating pre-clear backup at: ${preDeleteBackupPath}`);
-        
+
         // Ensure backups directory exists
         if (!fs.existsSync(backupsDirPath)) {
           fs.mkdirSync(backupsDirPath, { recursive: true });
         }
-        
+
         // Create backup before clearing
         await fsPromises.copyFile(dbPath, preDeleteBackupPath);
-        
+
         // Get the Prisma client from the database manager
         const { prisma } = require('./database/databaseManager');
-        
+
         // Ensure Prisma client is connected
         await prisma.$connect();
-        
+
         // Disable foreign key constraints temporarily for SQLite
         await prisma.$executeRaw`PRAGMA foreign_keys = OFF;`;
-        
+
         // First, check what tables exist in the database
         try {
           const tables = await prisma.$queryRaw`
@@ -613,12 +674,12 @@ const initializeIPCHandlers = async () => {
             WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '_prisma_migrations';
           `;
           console.log('Existing tables:', tables);
-          
+
           if (tables.length === 0) {
             console.log('No tables found in database. Database is already empty or needs migration.');
             return { success: true, message: 'Database was already empty. A backup was created for safety.' };
           }
-          
+
           // Clear existing tables
           for (const table of tables) {
             try {
@@ -633,10 +694,10 @@ const initializeIPCHandlers = async () => {
           console.log('Error querying database tables:', error.message);
           return { success: false, error: 'Failed to query database structure: ' + error.message };
         }
-        
+
         // Re-enable foreign key constraints
         await prisma.$executeRaw`PRAGMA foreign_keys = ON;`;
-        
+
         console.log('Database cleared successfully');
         return { success: true, message: 'Database cleared successfully. A backup was created before clearing.' };
       } catch (error) {
@@ -657,17 +718,17 @@ const initializeIPCHandlers = async () => {
       try {
         const { dialog } = require('electron');
         const dbPath = getDatabasePath();
-        
+
         console.log(`Export: Using database path: ${dbPath}`);
-        
+
         // Check if database exists
         if (!fs.existsSync(dbPath)) {
           console.error(`Export: Database file not found at: ${dbPath}`);
           throw new Error('Database file not found');
         }
-        
+
         console.log(`Export: Database file exists, size: ${fs.statSync(dbPath).size} bytes`);
-        
+
         // Show save dialog to let user choose export location
         const result = await dialog.showSaveDialog(null, {
           title: 'Export Database',
@@ -678,38 +739,38 @@ const initializeIPCHandlers = async () => {
           ],
           properties: ['createDirectory']
         });
-        
+
         if (result.canceled) {
           return { success: false, message: 'Export canceled by user' };
         }
-        
+
         const exportPath = result.filePath;
-        
+
         // Create a backup before export (for safety)
         const { backupsDirPath } = getAppDataPath();
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
         const exportBackupFileName = `pre-export-${timestamp}.db`;
         const exportBackupPath = path.join(backupsDirPath, exportBackupFileName);
-        
+
         // Ensure backups directory exists
         if (!fs.existsSync(backupsDirPath)) {
           fs.mkdirSync(backupsDirPath, { recursive: true });
         }
-        
+
         // Create backup
         await fsPromises.copyFile(dbPath, exportBackupPath);
-        
+
         // Export database to chosen location
         await fsPromises.copyFile(dbPath, exportPath);
-        
+
         // Get file size for confirmation
         const stats = await fsPromises.stat(exportPath);
         const fileSizeKB = Math.round(stats.size / 1024);
-        
-        return { 
-          success: true, 
-          message: `Database exported successfully to ${exportPath}`, 
+
+        return {
+          success: true,
+          message: `Database exported successfully to ${exportPath}`,
           path: exportPath,
           size: fileSizeKB
         };
@@ -724,13 +785,13 @@ const initializeIPCHandlers = async () => {
       try {
         const { dialog } = require('electron');
         const dbPath = getDatabasePath();
-        
+
         console.log(`Import: Target database path: ${dbPath}`);
         console.log(`Import: Current database exists: ${fs.existsSync(dbPath)}`);
         if (fs.existsSync(dbPath)) {
           console.log(`Import: Current database size: ${fs.statSync(dbPath).size} bytes`);
         }
-        
+
         // Show open dialog to let user choose import file
         const result = await dialog.showOpenDialog(null, {
           title: 'Import Database',
@@ -740,56 +801,56 @@ const initializeIPCHandlers = async () => {
           ],
           properties: ['openFile']
         });
-        
+
         if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
           return { success: false, message: 'Import canceled by user' };
         }
-        
+
         const importPath = result.filePaths[0];
-        
+
         // Validate the import file exists and is readable
         if (!fs.existsSync(importPath)) {
           throw new Error('Selected import file does not exist');
         }
-        
+
         // Check if import file is a valid database file (basic check)
         const importStats = await fsPromises.stat(importPath);
         if (importStats.size === 0) {
           throw new Error('Selected file is empty');
         }
-        
+
         // Read first few bytes to check if it's a SQLite database
         const fileBuffer = await fsPromises.readFile(importPath, { encoding: null, flag: 'r' });
         const sqliteSignature = 'SQLite format 3';
         const fileHeader = fileBuffer.toString('ascii', 0, sqliteSignature.length);
-        
+
         console.log(`File header: "${fileHeader}"`);
         console.log(`Expected: "${sqliteSignature}"`);
-        
+
         if (fileHeader !== sqliteSignature) {
           throw new Error('Selected file is not a valid SQLite database');
         }
-        
+
         console.log('File validation passed - this is a valid SQLite database');
-        
+
         // Create multiple backups before import (this is critical)
         const { backupsDirPath } = getAppDataPath();
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
-        
+
         // Ensure backups directory exists
         if (!fs.existsSync(backupsDirPath)) {
           fs.mkdirSync(backupsDirPath, { recursive: true });
         }
-        
+
         // Create backup of current database
         const preImportBackupFileName = `pre-import-${timestamp}.db`;
         const preImportBackupPath = path.join(backupsDirPath, preImportBackupFileName);
-        
+
         if (fs.existsSync(dbPath)) {
           await fsPromises.copyFile(dbPath, preImportBackupPath);
         }
-        
+
         // Disconnect Prisma before database operations
         try {
           const { prisma } = require('./database/databaseManager');
@@ -799,29 +860,29 @@ const initializeIPCHandlers = async () => {
         } catch (disconnectError) {
           console.warn('Error disconnecting Prisma (continuing with import):', disconnectError.message);
         }
-        
+
         // Clear all database-related modules from cache
         const databaseManagerPath = require.resolve('./database/databaseManager');
         const ipcHandlersPath = require.resolve('./ipc/ipcHandlers');
-        
+
         delete require.cache[databaseManagerPath];
         delete require.cache[ipcHandlersPath];
-        
+
         Object.keys(require.cache).forEach(key => {
           if (key.includes('prisma') || key.includes('database')) {
             delete require.cache[key];
           }
         });
-        
+
         console.log('Cleared all database-related module caches');
-        
+
         // Initialize new database manager and Prisma client
         const { connectDatabase } = require('./database/databaseManager');
         const { prisma: newPrisma } = require('./database/databaseManager');
-        
+
         // Ensure current database has proper schema
         await connectDatabase();
-        
+
         // Clear current database content
         console.log('Clearing current database content...');
         await newPrisma.$transaction(async (tx) => {
@@ -837,15 +898,15 @@ const initializeIPCHandlers = async () => {
           await tx.$executeRaw`DELETE FROM Notification`;
         });
         console.log('Current database cleared');
-        
+
         // Create a temporary connection to the import database
         // Use userData directory for temp files (writable in packaged apps)
         const tempDbPath = path.join(app.getPath('userData'), 'temp_import.db');
         await fsPromises.copyFile(importPath, tempDbPath);
-        
+
         const sqlite3 = require('sqlite3').verbose();
         const importDb = new sqlite3.Database(tempDbPath);
-        
+
         // Helper function to query import database
         const queryImportDb = (sql, params = []) => {
           return new Promise((resolve, reject) => {
@@ -855,19 +916,19 @@ const initializeIPCHandlers = async () => {
             });
           });
         };
-        
+
         // Check what tables exist in import database
         const importTables = await queryImportDb(`
           SELECT name FROM sqlite_master 
           WHERE type='table' AND name NOT LIKE 'sqlite_%'
           ORDER BY name
         `);
-        
+
         console.log('Tables in import database:', importTables.map(t => t.name));
-        
+
         let customerCount = 0, tripCount = 0, reservationCount = 0, paymentCount = 0;
         let costCount = 0, costPaymentCount = 0, notificationCount = 0;
-        
+
         // ID mapping to handle foreign key relationships
         const idMappings = {
           customers: new Map(),
@@ -875,7 +936,7 @@ const initializeIPCHandlers = async () => {
           reservations: new Map(),
           costs: new Map()
         };
-        
+
         // Import data table by table
         try {
           // Import Customers
@@ -909,7 +970,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${customerCount} customers`);
           }
-          
+
           // Import Trips
           if (importTables.some(t => t.name === 'Trip')) {
             const trips = await queryImportDb('SELECT * FROM Trip');
@@ -936,7 +997,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${tripCount} trips`);
           }
-          
+
           // Import Reservations
           if (importTables.some(t => t.name === 'Reservation')) {
             const reservations = await queryImportDb('SELECT * FROM Reservation');
@@ -967,7 +1028,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${reservationCount} reservations`);
           }
-          
+
           // Import ReservationCustomer relationships
           if (importTables.some(t => t.name === 'ReservationCustomer')) {
             const reservationCustomers = await queryImportDb('SELECT * FROM ReservationCustomer');
@@ -998,7 +1059,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${rcCount} reservation-customer relationships`);
           }
-          
+
           // Import Payments
           if (importTables.some(t => t.name === 'Payment')) {
             const payments = await queryImportDb('SELECT * FROM Payment');
@@ -1025,7 +1086,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${paymentCount} payments`);
           }
-          
+
           // Import ScheduledPayments
           if (importTables.some(t => t.name === 'ScheduledPayment')) {
             const scheduledPayments = await queryImportDb('SELECT * FROM ScheduledPayment');
@@ -1050,7 +1111,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${spCount} scheduled payments`);
           }
-          
+
           // Import Notifications
           if (importTables.some(t => t.name === 'Notification')) {
             const notifications = await queryImportDb('SELECT * FROM Notification');
@@ -1075,7 +1136,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${notificationCount} notifications`);
           }
-          
+
           // Import Costs (if exists)
           if (importTables.some(t => t.name === 'Cost')) {
             const costs = await queryImportDb('SELECT * FROM Cost');
@@ -1110,7 +1171,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${costCount} costs`);
           }
-          
+
           // Import CostPayments (if exists - this is the table that was missing)
           if (importTables.some(t => t.name === 'CostPayment')) {
             const costPayments = await queryImportDb('SELECT * FROM CostPayment');
@@ -1134,7 +1195,7 @@ const initializeIPCHandlers = async () => {
             }
             console.log(`Imported ${costPaymentCount} cost payments`);
           }
-          
+
         } catch (importError) {
           console.error('Error during data import:', importError);
           throw new Error(`Failed to import data: ${importError.message}`);
@@ -1147,7 +1208,7 @@ const initializeIPCHandlers = async () => {
             console.warn('Could not delete temporary import file:', unlinkError.message);
           }
         }
-        
+
         console.log(`Database import completed successfully from: ${importPath}`);
         console.log(`Import summary:
           - Customers: ${customerCount}
@@ -1157,19 +1218,19 @@ const initializeIPCHandlers = async () => {
           - Costs: ${costCount}
           - Cost Payments: ${costPaymentCount}
           - Notifications: ${notificationCount}`);
-        
+
         // Initialize variables for record counts
         const totalRecords = customerCount + tripCount + reservationCount + paymentCount + costCount;
         if (totalRecords === 0) {
           console.warn('WARNING: Imported database appears to be empty or has no data in main tables');
         }
-        
+
         // Get file size for confirmation
         const importFileSizeKB = Math.round(importStats.size / 1024);
-        
-        return { 
-          success: true, 
-          message: `Database imported successfully from ${path.basename(importPath)}`, 
+
+        return {
+          success: true,
+          message: `Database imported successfully from ${path.basename(importPath)}`,
           importPath,
           backupPath: preImportBackupPath,
           size: Math.round(fs.statSync(importPath).size / 1024),
@@ -1193,28 +1254,28 @@ const initializeIPCHandlers = async () => {
     ipcMain.handle('database:getInfo', async () => {
       try {
         const dbPath = getDatabasePath();
-        
+
         if (!fs.existsSync(dbPath)) {
-          return { 
-            success: true, 
-            data: { 
-              exists: false, 
-              size: 0, 
+          return {
+            success: true,
+            data: {
+              exists: false,
+              size: 0,
               path: dbPath,
               lastModified: null,
               recordCounts: {}
-            } 
+            }
           };
         }
-        
+
         const stats = await fsPromises.stat(dbPath);
         const fileSizeKB = Math.round(stats.size / 1024);
-        
+
         // Get record counts from each table
         let recordCounts = {};
         try {
           const { prisma } = require('./database/databaseManager');
-          
+
           // Get counts for main tables
           const [customerCount, tripCount, reservationCount, paymentCount, costCount, costPaymentCount, notificationCount] = await Promise.all([
             prisma.customer.count().catch(() => 0),
@@ -1225,7 +1286,7 @@ const initializeIPCHandlers = async () => {
             prisma.costPayment.count().catch(() => 0),
             prisma.notification.count().catch(() => 0)
           ]);
-          
+
           recordCounts = {
             customers: customerCount,
             trips: tripCount,
@@ -1238,16 +1299,16 @@ const initializeIPCHandlers = async () => {
         } catch (countError) {
           console.warn('Error getting record counts:', countError.message);
         }
-        
-        return { 
-          success: true, 
-          data: { 
-            exists: true, 
-            size: fileSizeKB, 
+
+        return {
+          success: true,
+          data: {
+            exists: true,
+            size: fileSizeKB,
             path: dbPath,
             lastModified: stats.mtime,
             recordCounts
-          } 
+          }
         };
       } catch (error) {
         console.error('Error getting database info:', error);
@@ -1261,10 +1322,10 @@ const initializeIPCHandlers = async () => {
         // Clear module cache first
         const databaseManagerPath = require.resolve('./database/databaseManager');
         delete require.cache[databaseManagerPath];
-        
+
         const { forceReconnectAfterImport } = require('./database/databaseManager');
         const result = await forceReconnectAfterImport();
-        
+
         return { success: true, data: result };
       } catch (error) {
         console.error('Force reconnect handler failed:', error);
@@ -1277,17 +1338,17 @@ const initializeIPCHandlers = async () => {
       try {
         const { dialog } = require('electron');
         const dbPath = getDatabasePath();
-        
+
         console.log(`Export: Using database path: ${dbPath}`);
-        
+
         // Check if database exists
         if (!fs.existsSync(dbPath)) {
           console.error(`Export: Database file not found at: ${dbPath}`);
           throw new Error('Database file not found');
         }
-        
+
         console.log(`Export: Database file exists, size: ${fs.statSync(dbPath).size} bytes`);
-        
+
         // Show save dialog to let user choose export location
         const result = await dialog.showSaveDialog(null, {
           title: 'Export Complete Database with Saudi Accounting Data',
@@ -1298,32 +1359,32 @@ const initializeIPCHandlers = async () => {
           ],
           properties: ['createDirectory']
         });
-        
+
         if (result.canceled) {
           return { success: false, message: 'Export canceled by user' };
         }
-        
+
         const exportPath = result.filePath;
-        
+
         // Create a backup before export (for safety)
         const { backupsDirPath } = getAppDataPath();
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
         const exportBackupFileName = `pre-export-${timestamp}.db`;
         const exportBackupPath = path.join(backupsDirPath, exportBackupFileName);
-        
+
         // Ensure backups directory exists
         if (!fs.existsSync(backupsDirPath)) {
           fs.mkdirSync(backupsDirPath, { recursive: true });
         }
-        
+
         // Create backup
         await fsPromises.copyFile(dbPath, exportBackupPath);
-        
+
         // Read database content
         const dbContent = await fsPromises.readFile(dbPath);
         const dbBase64 = dbContent.toString('base64');
-        
+
         // Create complete export data structure
         const completeExportData = {
           formatVersion: '1.0',
@@ -1336,17 +1397,17 @@ const initializeIPCHandlers = async () => {
           },
           localStorage: localStorageData || {}
         };
-        
+
         // Export complete data to chosen location
         await fsPromises.writeFile(exportPath, JSON.stringify(completeExportData, null, 2));
-        
+
         // Get file size for confirmation
         const stats = await fsPromises.stat(exportPath);
         const fileSizeKB = Math.round(stats.size / 1024);
-        
-        return { 
-          success: true, 
-          message: `Complete backup exported successfully to ${exportPath}`, 
+
+        return {
+          success: true,
+          message: `Complete backup exported successfully to ${exportPath}`,
           path: exportPath,
           size: fileSizeKB,
           includesLocalStorage: true
@@ -1362,13 +1423,13 @@ const initializeIPCHandlers = async () => {
       try {
         const { dialog } = require('electron');
         const dbPath = getDatabasePath();
-        
+
         console.log(`Import: Target database path: ${dbPath}`);
         console.log(`Import: Current database exists: ${fs.existsSync(dbPath)}`);
         if (fs.existsSync(dbPath)) {
           console.log(`Import: Current database size: ${fs.statSync(dbPath).size} bytes`);
         }
-        
+
         // Show open dialog to let user choose import file
         const result = await dialog.showOpenDialog(null, {
           title: 'Import Complete Database Backup',
@@ -1379,32 +1440,32 @@ const initializeIPCHandlers = async () => {
           ],
           properties: ['openFile']
         });
-        
+
         if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
           return { success: false, message: 'Import canceled by user' };
         }
-        
+
         const importPath = result.filePaths[0];
-        
+
         // Validate the import file exists and is readable
         if (!fs.existsSync(importPath)) {
           throw new Error('Selected import file does not exist');
         }
-        
+
         const importStats = await fsPromises.stat(importPath);
         if (importStats.size === 0) {
           throw new Error('Selected file is empty');
         }
-        
+
         let importData = null;
         let isCompleteBackup = false;
-        
+
         // Check if it's a complete backup (JSON) or just a database file
         if (importPath.toLowerCase().endsWith('.json')) {
           try {
             const fileContent = await fsPromises.readFile(importPath, 'utf8');
             importData = JSON.parse(fileContent);
-            
+
             // Validate complete backup format
             if (importData.formatVersion && importData.database && importData.database.content) {
               isCompleteBackup = true;
@@ -1420,45 +1481,45 @@ const initializeIPCHandlers = async () => {
           const fileBuffer = await fsPromises.readFile(importPath, { encoding: null, flag: 'r' });
           const sqliteSignature = 'SQLite format 3';
           const fileHeader = fileBuffer.toString('ascii', 0, sqliteSignature.length);
-          
+
           if (fileHeader !== sqliteSignature) {
             throw new Error('Selected file is not a valid SQLite database');
           }
-          
+
           console.log('Detected direct database file');
         }
-        
+
         // Create multiple backups before import (this is critical)
         const { backupsDirPath } = getAppDataPath();
         const now = new Date();
         const timestamp = now.toISOString().replace(/:/g, '-').replace(/\..+/, '');
-        
+
         // Ensure backups directory exists
         if (!fs.existsSync(backupsDirPath)) {
           fs.mkdirSync(backupsDirPath, { recursive: true });
         }
-        
+
         // Create backup of current database
         const preImportBackupFileName = `pre-import-${timestamp}.db`;
         const preImportBackupPath = path.join(backupsDirPath, preImportBackupFileName);
-        
+
         if (fs.existsSync(dbPath)) {
           await fsPromises.copyFile(dbPath, preImportBackupPath);
         }
-        
+
         let localStorageDataToRestore = null;
-        
+
         if (isCompleteBackup) {
           // Handle complete backup import
           console.log('Importing complete backup...');
-          
+
           // Extract database content
           const dbContentBase64 = importData.database.content;
           const dbBuffer = Buffer.from(dbContentBase64, 'base64');
-          
+
           // Extract localStorage data
           localStorageDataToRestore = importData.localStorage || null;
-          
+
           // Disconnect Prisma before database operations
           try {
             const { prisma } = require('./database/databaseManager');
@@ -1468,39 +1529,39 @@ const initializeIPCHandlers = async () => {
           } catch (disconnectError) {
             console.warn('Error disconnecting Prisma (continuing with import):', disconnectError.message);
           }
-          
+
           // Clear module cache
           const databaseManagerPath = require.resolve('./database/databaseManager');
           const ipcHandlersPath = require.resolve('./ipc/ipcHandlers');
-          
+
           delete require.cache[databaseManagerPath];
           delete require.cache[ipcHandlersPath];
-          
+
           Object.keys(require.cache).forEach(key => {
             if (key.includes('prisma') || key.includes('database')) {
               delete require.cache[key];
             }
           });
-          
+
           console.log('Cleared all database-related module caches');
-          
+
           // Write new database file
           await fsPromises.writeFile(dbPath, dbBuffer);
-          
+
           // Reconnect to database
           const { connectDatabase } = require('./database/databaseManager');
           await connectDatabase();
-          
+
           console.log('Database import completed successfully from complete backup');
         } else {
           // Handle direct database file import (existing logic)
           // ... (keep existing import logic for .db files)
           throw new Error('Direct database file import not implemented in this enhanced version. Please use complete backup files.');
         }
-        
-        return { 
-          success: true, 
-          message: `Complete backup imported successfully from ${path.basename(importPath)}`, 
+
+        return {
+          success: true,
+          message: `Complete backup imported successfully from ${path.basename(importPath)}`,
           importPath,
           backupPath: preImportBackupPath,
           size: Math.round(importStats.size / 1024),
@@ -1517,17 +1578,17 @@ const initializeIPCHandlers = async () => {
     ipcMain.handle('database:diagnose', async () => {
       try {
         const dbPath = getDatabasePath();
-        
+
         if (!fs.existsSync(dbPath)) {
-          return { 
-            success: true, 
-            data: { 
+          return {
+            success: true,
+            data: {
               exists: false,
               diagnosis: 'Database file does not exist'
-            } 
+            }
           };
         }
-        
+
         const stats = await fsPromises.stat(dbPath);
         let diagnosis = {
           exists: true,
@@ -1537,17 +1598,17 @@ const initializeIPCHandlers = async () => {
           recordCounts: {},
           errors: []
         };
-        
+
         try {
           const { prisma } = require('./database/databaseManager');
-          
+
           // Get all tables
           const tables = await prisma.$queryRaw`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';`;
           diagnosis.tables = tables.map(t => t.name);
-          
+
           // Try to count records in each main table
           const mainTables = ['Customer', 'Trip', 'Reservation', 'Payment', 'Cost', 'CostPayment', 'Notification', 'ScheduledPayment', 'ReservationCustomer'];
-          
+
           for (const tableName of mainTables) {
             try {
               let count = 0;
@@ -1586,7 +1647,7 @@ const initializeIPCHandlers = async () => {
               diagnosis.recordCounts[tableName] = -1;
             }
           }
-          
+
           // Test a simple query
           try {
             await prisma.$queryRaw`SELECT 1 as test;`;
@@ -1595,11 +1656,11 @@ const initializeIPCHandlers = async () => {
             diagnosis.queryTest = 'FAILED';
             diagnosis.errors.push(`Query test failed: ${err.message}`);
           }
-          
+
         } catch (error) {
           diagnosis.errors.push(`Database connection error: ${error.message}`);
         }
-        
+
         return { success: true, data: diagnosis };
       } catch (error) {
         console.error('Error diagnosing database:', error);
@@ -1608,7 +1669,7 @@ const initializeIPCHandlers = async () => {
     });
 
     // ==================== UPDATE SYSTEM IPC HANDLERS ====================
-    
+
     // Initialize the update system
     const autoUpdaterService = require('./updater/autoUpdater');
     const githubReleasesService = require('./updater/githubReleases');
@@ -1813,7 +1874,7 @@ const initializeIPCHandlers = async () => {
 app.whenReady().then(async () => {
   // Initialize IPC handlers
   await initializeIPCHandlers();
-  
+
   // Create the main window
   createWindow();
 

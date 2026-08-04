@@ -18,3 +18,5 @@ private: true
 allowPrerelease: false
 # Recommended: disable the web installer on Windows so progress events work properly
 disableWebInstaller: true
+# Specify the exact artifact name to download - matches the actual uploaded filename
+artifactName: Algerian.Travel.Agency-${version}.Setup.exe

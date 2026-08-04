@@ -58,6 +58,7 @@
   "nav": {
     "home": "لوحة التحكم",
     "customers": "الزبائن",
+    "agents": "العملاء (الوسطاء)",
     "trips": "الرحلات",
     "reservations": "الحجوزات",
     "payments": "المقبوضات",
@@ -76,6 +77,7 @@
     "close": "إغلاق"
   },
   "common": {
+    "print": "طباعة",
     "search": "بحث",
     "create": "إنشاء",
     "update": "تحديث",
@@ -188,7 +190,7 @@
     "recentReservations": "الحجوزات الأخيرة",
     "upcomingTrips": "الرحلات القادمة",
     "revenueByMonth": "الإيرادات حسب الشهر",
-          "paymentStatus": "حالة المقبوضات"
+    "paymentStatus": "حالة المقبوضات"
   },
   "actions": {
     "addCustomer": "إضافة زبون",
@@ -327,7 +329,7 @@
     "seasonTo": "إلى الموسم",
     "roomTypeOptions": {
       "1": "غرفة مفردة",
-      "2": "غرفة مزدوجة", 
+      "2": "غرفة مزدوجة",
       "3": "غرفة ثلاثية",
       "4": "غرفة رباعية",
       "5": "غرفة عائلية"
@@ -606,12 +608,12 @@
         "paymentMethod": "طريقة الدفع"
       },
       "searchPlaceholder": "البحث بالعميل، رقم المرجع، رقم الوصل، الموقع...",
-      "pendingPayments": "مدفوعات معلقة",
-      "partialPayments": "مدفوعات جزئية",
-      "highValue": "قيمة عالية",
-      "recent": "حديث",
-      "allDestinations": "جميع الوجهات",
-      "sortBy": "ترتيب حسب",
+      "tryCommands": "جرب /طريقة، /حالة، /عميل، /وصل...",
+      "availableCommands": "الأوامر المتاحة",
+      "typeToSearch": "اكتب للبحث...",
+      "searchByMethod": "البحث بطريقة الدفع",
+      "searchByStatus": "البحث بحالة التحقق",
+      "searchByAmount": "البحث بالمبلغ",
       "sortOrder": "ترتيب",
       "minPrice": "أقل سعر",
       "maxPrice": "أعلى سعر",
@@ -1068,7 +1070,6 @@
       "critical": "حرج"
     }
   },
-
   "themes": {
     "light": "مضيء",
     "dark": "مظلم",
@@ -1150,6 +1151,15 @@
       "descending": "تنازلي (الأحدث أولاً)",
       "ascending": "تصاعدي (الأقدم أولاً)",
       "searchPlaceholder": "البحث بالوصف، المورد، رقم الفاتورة، موقع الرحلة...",
+      "tryCommands": "جرب /فئة، /حالة، /مورد، /مبلغ...",
+      "availableCommands": "الأوامر المتاحة",
+      "typeToSearch": "اكتب للبحث...",
+      "searchByCategory": "البحث حسب الفئة",
+      "searchByStatus": "البحث حسب حالة الدفع",
+      "searchByVendor": "البحث حسب المورد",
+      "searchByAmount": "البحث حسب المبلغ",
+      "searchByDesc": "البحث في الوصف",
+      "searchByInvoice": "البحث برقم الفاتورة",
       "sortOptions": {
         "transactionDate": "تاريخ المعاملة",
         "amount": "المبلغ",
@@ -1312,6 +1322,13 @@
         "largePayments": "الدفعات الكبيرة (>50K)",
         "thisMonth": "هذا الشهر"
       },
+      "tryCommands": "جرب /طريقة، /مورد، /وصف...",
+      "availableCommands": "الأوامر المتاحة",
+      "searchByMethod": "البحث بطريقة الدفع",
+      "searchByVendor": "البحث بالمورد",
+      "searchByDescription": "البحث بالوصف",
+      "searchByRef": "البحث برقم المرجع",
+      "searchByAmount": "البحث بالمبلغ",
       "tags": {
         "search": "البحث",
         "date": "التاريخ",
@@ -1925,5 +1942,74 @@
       "noPaymentsToProcess": "لا توجد مدفوعات للمعالجة. يرجى تعديل ميزانيتك أو المرشحات.",
       "somePaymentsFailed": "فشل في معالجة {{count}} مدفوعات. يرجى التحقق من سجلات الأخطاء."
     }
+  },
+  "update": {
+    "updateAvailable": "تحديث متاح",
+    "downloading": "جاري تحميل التحديث",
+    "readyToInstall": "جاهز للتثبيت",
+    "newVersionAvailable": "إصدار جديد {{version}} متاح",
+    "downloadingProgress": "جاري التحميل... {{progress}}%",
+    "readyToInstallDescription": "تم تحميل التحديث وهو جاهز للتثبيت",
+    "download": "تحميل",
+    "remindLater": "ذكرني لاحقاً",
+    "installNow": "تثبيت الآن",
+    "installLater": "تثبيت لاحقاً",
+    "downloadComplete": "اكتمل التحميل",
+    "error": "خطأ في التحديث",
+    "downloadError": "فشل في تحميل التحديث",
+    "installError": "فشل في تثبيت التحديث"
+  },
+  "agent": {
+    "title": "العملاء (الوسطاء)",
+    "name": "اسم العميل",
+    "phone": "رقم الهاتف",
+    "email": "البريد الإلكتروني",
+    "address": "العنوان",
+    "notes": "ملاحظات",
+    "addNew": "إضافة عميل جديد",
+    "edit": "تعديل العميل",
+    "delete": "حذف العميل",
+    "deleteConfirm": "هل أنت متأكد من حذف هذا العميل؟ سيتم إلغاء ربط جميع الزبائن منه.",
+    "linkedCustomers": "الزبائن المرتبطون",
+    "addCustomer": "ربط زبون",
+    "removeCustomer": "إلغاء الربط",
+    "noCustomers": "لا يوجد زبائن مرتبطون بهذا العميل",
+    "selectCustomer": "اختر زبوناً لإضافته",
+    "searchCustomer": "ابحث عن زبون...",
+    "createSuccess": "تم إنشاء العميل بنجاح",
+    "updateSuccess": "تم تحديث العميل بنجاح",
+    "deleteSuccess": "تم حذف العميل بنجاح",
+    "customerAdded": "تم ربط الزبون بنجاح",
+    "customerRemoved": "تم إلغاء ربط الزبون بنجاح",
+    "totalCustomers": "عدد الزبائن",
+    "printInvoice": "طباعة الفاتورة",
+    "invoiceTitle": "فاتورة",
+    "invoiceNumber": "رقم الفاتورة",
+    "invoiceDate": "التاريخ",
+    "invoiceTo": "إلى السيد/السيدة",
+    "discountLabel": "التخفيض",
+    "discountType": "نوع التخفيض",
+    "discountPercent": "نسبة مئوية (%)",
+    "discountAmount": "مبلغ ثابت (د.ج)",
+    "discountValue": "قيمة التخفيض",
+    "subtotal": "المجموع قبل التخفيض",
+    "discountRow": "التخفيض",
+    "total": "المجموع الإجمالي",
+    "amountInWords": "المبلغ بالكلمات",
+    "signature": "المدير",
+    "confirmPrint": "تأكيد طباعة الفاتورة",
+    "tripDestination": "الوجهة",
+    "passengerName": "اسم المسافر",
+    "passportNum": "رقم جواز السفر",
+    "quantity": "العدد",
+    "unitPrice": "السعر الفردي",
+    "lineTotal": "المبلغ",
+    "noReservations": "لا توجد حجوزات مرتبطة بزبائن هذا العميل",
+    "agencyInfo": "معلومات الوكالة",
+    "invoices": "الفواتير 📑",
+    "newInvoice": "فاتورة جديدة",
+    "editInvoice": "تعديل الفاتورة",
+    "noInvoices": "لا توجد فواتير مسجلة لهذا العميل",
+    "selectInvoiceCustomers": "اختر الزبائن المشمولين بالفاتورة"
   }
 }

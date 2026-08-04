@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import PaymentModal from '../../components/modals/PaymentModal';
 import ReceiptModal from '../../components/modals/ReceiptModal';
 import PaymentVerificationModal from '../../components/modals/PaymentVerificationModal';
 import PaymentHistoryView from '../../components/recipes/PaymentHistoryView';
 import RetailPaymentSchedule from '../../components/recipes/RetailPaymentSchedule';
+import CustomerSelectionModal from '../../components/modals/CustomerSelectionModal';
 import { useNotification } from '../../contexts/NotificationContext';
 import { formatCurrencySync, formatDateSync } from '../../utils/formatters';
 
 const RecipesPage = () => {
   const { t, i18n } = useTranslation();
   const { success, error: showError, warning } = useNotification();
-  
+
   const [payments, setPayments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -30,11 +31,30 @@ const RecipesPage = () => {
   const [selectedReceiptPayment, setSelectedReceiptPayment] = useState(null);
   const [selectedVerificationPayment, setSelectedVerificationPayment] = useState(null);
   const [selectedRecipeNumberPayment, setSelectedRecipeNumberPayment] = useState(null);
+  const [isCustomerSelectionModalOpen, setIsCustomerSelectionModalOpen] = useState(false);
+  const [customerSelectionList, setCustomerSelectionList] = useState([]);
+  const [pendingReceiptPayment, setPendingReceiptPayment] = useState(null);
   const [error, setError] = useState(null);
   const [pendingVerificationCount, setPendingVerificationCount] = useState(0);
   const [activeTab, setActiveTab] = useState('all-payments');
   const [openDropdownId, setOpenDropdownId] = useState(null);
   const [isRTL, setIsRTL] = useState(false);
+
+  // Search state
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+  const searchInputRef = useRef(null);
+  const searchContainerRef = useRef(null);
+
+  // Search commands configuration
+  // Search commands configuration
+  const searchCommands = [
+    { command: '/method', aliases: ['/method', '/طريقة', '/نوع'], key: 'payment_method', label: t('payment.paymentMethod.title'), icon: '💳', description: t('payment.filters.searchByMethod') || 'Search by payment method' },
+    { command: '/status', aliases: ['/status', '/حالة'], key: 'verification_status', label: t('payment.verification.status'), icon: '✓', description: t('payment.filters.searchByStatus') || 'Search by verification status' },
+    { command: '/customer', aliases: ['/customer', '/cust', '/عميل', '/زبون'], key: 'customer', label: t('common.customer'), icon: '👤', description: 'Search by customer name' },
+    { command: '/recipe', aliases: ['/recipe', '/receipt', '/وصل', '/إيصال'], key: 'recipe_number', label: t('payment.table.recipeNumber'), icon: '#', description: 'Search by recipe number' },
+    { command: '/ref', aliases: ['/ref', '/مرجع'], key: 'reference_number', label: t('payment.table.referenceNumber'), icon: '🔍', description: 'Search by reference number' },
+    { command: '/amount', aliases: ['/amount', '/amt', '/مبلغ', '/قيمة'], key: 'amount', label: t('payment.table.amount'), icon: '💰', description: t('payment.filters.searchByAmount') || 'Search by amount' }
+  ];
 
   // Check if current language is RTL
   useEffect(() => {
@@ -66,9 +86,9 @@ const RecipesPage = () => {
     try {
       setIsLoading(true);
       setError(null);
-      
+
       const response = await window.api.payments.getAll();
-      
+
       if (response.success) {
         setPayments(response.data || []);
       } else {
@@ -88,7 +108,7 @@ const RecipesPage = () => {
   const fetchPendingVerificationCount = async () => {
     try {
       const response = await window.api.payments.getPendingVerification();
-      
+
       if (response.success) {
         setPendingVerificationCount(response.data.length);
       }
@@ -123,11 +143,11 @@ const RecipesPage = () => {
         verificationStatus: 'verified',
         notes
       });
-      
+
       if (response.success) {
         success(t('payment.verification.verificationSuccess'));
         // Update local payment state
-        setPayments(prevPayments => prevPayments.map(p => 
+        setPayments(prevPayments => prevPayments.map(p =>
           p.id === paymentId ? response.data : p
         ));
         // Update pending verification count
@@ -150,11 +170,11 @@ const RecipesPage = () => {
         verificationStatus: 'rejected',
         notes
       });
-      
+
       if (response.success) {
         warning(t('payment.verification.rejectionSuccess'));
         // Update local payment state
-        setPayments(prevPayments => prevPayments.map(p => 
+        setPayments(prevPayments => prevPayments.map(p =>
           p.id === paymentId ? response.data : p
         ));
         // Update pending verification count
@@ -169,6 +189,49 @@ const RecipesPage = () => {
     }
   };
 
+  // Helper to calculate remaining balance using local state
+  const getRemainingBalanceForPayment = (paymentId, reservationId, adjustedPrice) => {
+    // Get all payments for this reservation from local state
+    const reservationPayments = payments.filter(p =>
+      p.reservation_id === reservationId &&
+      p.verification_status !== 'rejected'
+    );
+
+    // Sort by payment date
+    const sortedPayments = reservationPayments.sort((a, b) =>
+      new Date(a.payment_date) - new Date(b.payment_date)
+    );
+
+    // Find cumulative sum up to and including this payment
+    let cumulativeSum = 0;
+    for (const p of sortedPayments) {
+      cumulativeSum += parseFloat(p.amount) || 0;
+      if (p.id === paymentId) break;
+    }
+
+    return Math.max(0, adjustedPrice - cumulativeSum);
+  };
+
+  // Handle customer selection for receipt
+
+  const handleCustomerSelected = (customer) => {
+    if (pendingReceiptPayment) {
+      const paymentWithCustomer = {
+        ...pendingReceiptPayment,
+        selectedCustomerName: `${customer.customer?.name} ${customer.customer?.surname}`
+      };
+
+      if (window.api && window.api.receipts) {
+        window.api.receipts.openEditor(paymentWithCustomer);
+      } else {
+        setSelectedReceiptPayment(paymentWithCustomer);
+        setIsReceiptModalOpen(true);
+      }
+    }
+    setIsCustomerSelectionModalOpen(false);
+    setPendingReceiptPayment(null);
+  };
+
   // Open modal for viewing a payment receipt
   const handleShowReceipt = async (payment) => {
     try {
@@ -177,13 +240,37 @@ const RecipesPage = () => {
         showError(t('common.error'));
         return;
       }
-      
+
       // Fetch the full payment details including all reservation and trip details
       const response = await window.api.payments.getById(parseInt(payment.id, 10));
-      
+
       if (response.success && response.data) {
-        setSelectedReceiptPayment(response.data);
-        setIsReceiptModalOpen(true);
+        const paymentData = response.data;
+
+        // Calculate remaining balance using local state (which is accurate for list view)
+        const remainingBalance = getRemainingBalanceForPayment(
+          paymentData.id,
+          paymentData.reservation_id,
+          paymentData.reservation?.adjusted_price || 0
+        );
+
+        paymentData.calculated_remaining_balance = remainingBalance;
+
+        // Check if reservation has multiple customers
+        if (paymentData.reservation && paymentData.reservation.customers && paymentData.reservation.customers.length > 1) {
+          setPendingReceiptPayment(paymentData);
+          setCustomerSelectionList(paymentData.reservation.customers);
+          setIsCustomerSelectionModalOpen(true);
+        } else {
+          // Use new advanced receipt editor
+          if (window.api && window.api.receipts) {
+            window.api.receipts.openEditor(paymentData);
+          } else {
+            // Fallback to old modal if API not available
+            setSelectedReceiptPayment(paymentData);
+            setIsReceiptModalOpen(true);
+          }
+        }
       } else {
         showError(response.error || t('common.error'));
       }
@@ -203,11 +290,11 @@ const RecipesPage = () => {
   const handleUpdateRecipeNumber = async (newRecipeNumber) => {
     try {
       if (!selectedRecipeNumberPayment) return;
-      
+
       const response = await window.api.payments.update(selectedRecipeNumberPayment.id, {
         recipe_number: newRecipeNumber
       });
-      
+
       if (response.success) {
         // Update the payment in the local state
         setPayments(payments.map(p => p.id === selectedRecipeNumberPayment.id ? response.data : p));
@@ -232,13 +319,13 @@ const RecipesPage = () => {
         if (response.success) {
           // Update the payment in the local state
           setPayments(payments.map(p => p.id === selectedPayment.id ? response.data : p));
-          
+
           // Get reservation details for notification
           const reservation = response.data.reservation;
           const paymentStatus = reservation.payment_status;
           const customerName = getCustomerNames(response.data);
           const tripLocation = reservation.trip?.location || t('common.unknown');
-          
+
           // Show appropriate notification based on payment status
           if (paymentStatus === 'completed') {
             success(t('payment.statusUpdatedToCompleted', { customerName, tripLocation }));
@@ -247,7 +334,7 @@ const RecipesPage = () => {
           } else {
             success(t('payment.updateSuccess'));
           }
-          
+
           // Refresh to ensure all data is up to date
           fetchPayments();
           fetchPendingVerificationCount();
@@ -260,10 +347,10 @@ const RecipesPage = () => {
         if (response.success) {
           // Add the new payment to the local state
           setPayments([response.data, ...payments]);
-          
+
           // Show success notification
           success(t('payment.createSuccess'));
-          
+
           // Refresh to ensure all data is up to date
           fetchPayments();
           fetchPendingVerificationCount();
@@ -285,9 +372,9 @@ const RecipesPage = () => {
       if (!window.confirm(t('payment.deleteConfirm'))) {
         return;
       }
-      
+
       const response = await window.api.payments.delete(paymentId);
-      
+
       if (response.success) {
         // Remove the payment from the local state
         setPayments(payments.filter(p => p.id !== paymentId));
@@ -320,29 +407,89 @@ const RecipesPage = () => {
       payment.reservation?.trip?.location,
       payment.notes
     ].filter(Boolean).join(' ').toLowerCase();
-    
-    const matchesSearch = searchTerm === '' || searchFields.includes(searchTerm.toLowerCase());
-    
+
+
+
+    let matchesSearch = true;
+    const lowerSearchTerm = searchTerm.toLowerCase().trim();
+
+    // Check for command pattern: /command value
+    if (lowerSearchTerm.startsWith('/')) {
+      const firstSpaceIndex = lowerSearchTerm.indexOf(' ');
+      if (firstSpaceIndex !== -1) {
+        const command = lowerSearchTerm.substring(0, firstSpaceIndex);
+        const value = lowerSearchTerm.substring(firstSpaceIndex + 1).trim();
+
+        if (value) {
+          // Find which command matches
+          const matchedCmd = searchCommands.find(c => c.aliases.includes(command));
+
+          if (matchedCmd) {
+            switch (matchedCmd.key) {
+              case 'payment_method':
+                matchesSearch = payment.payment_method?.toLowerCase().includes(value) ||
+                  t(`payment.paymentMethod.${payment.payment_method}`).toLowerCase().includes(value);
+                break;
+              case 'verification_status':
+                matchesSearch = payment.verification_status?.toLowerCase().includes(value) ||
+                  t(`payment.verification.${payment.verification_status}`).toLowerCase().includes(value);
+                break;
+              case 'customer':
+                const customerNames = payment.reservation?.customers?.map(c => `${c.customer?.name} ${c.customer?.surname}`).join(' ').toLowerCase();
+                matchesSearch = customerNames?.includes(value);
+                break;
+              case 'recipe_number':
+                matchesSearch = payment.recipe_number?.toString().toLowerCase().includes(value);
+                break;
+              case 'reference_number':
+                matchesSearch = payment.reference_number?.toLowerCase().includes(value);
+                break;
+              case 'amount':
+                // Support basic comparison > <
+                if (value.startsWith('>')) {
+                  const threshold = parseFloat(value.substring(1));
+                  matchesSearch = !isNaN(threshold) && parseFloat(payment.amount) > threshold;
+                } else if (value.startsWith('<')) {
+                  const threshold = parseFloat(value.substring(1));
+                  matchesSearch = !isNaN(threshold) && parseFloat(payment.amount) < threshold;
+                } else {
+                  matchesSearch = payment.amount?.toString().includes(value);
+                }
+                break;
+              default:
+                matchesSearch = searchFields.includes(lowerSearchTerm);
+            }
+          } else {
+            matchesSearch = searchFields.includes(lowerSearchTerm);
+          }
+        }
+      } else if (lowerSearchTerm.length > 1) {
+        matchesSearch = true;
+      }
+    } else {
+      matchesSearch = searchTerm === '' || searchFields.includes(lowerSearchTerm);
+    }
+
     // Payment method filter (multi-select)
     const matchesPaymentMethod = paymentMethodFilter.length === 0 || paymentMethodFilter.includes(payment.payment_method);
-    
+
     // Verification status filter
     const matchesVerificationStatus = verificationStatusFilter === 'all' || payment.verification_status === verificationStatusFilter;
-    
+
     // Date range filter
     const paymentDate = new Date(payment.payment_date);
     const matchesDateRange = (!dateRange.start || paymentDate >= new Date(dateRange.start)) &&
-                           (!dateRange.end || paymentDate <= new Date(dateRange.end));
-    
+      (!dateRange.end || paymentDate <= new Date(dateRange.end));
+
     // Amount range filter
     const amount = parseFloat(payment.amount);
     const matchesAmountRange = (!amountRange.min || amount >= parseFloat(amountRange.min)) &&
-                             (!amountRange.max || amount <= parseFloat(amountRange.max));
-    
+      (!amountRange.max || amount <= parseFloat(amountRange.max));
+
     return matchesSearch && matchesPaymentMethod && matchesVerificationStatus && matchesDateRange && matchesAmountRange;
   }).sort((a, b) => {
     let aValue, bValue;
-    
+
     switch (sortBy) {
       case 'customer_name':
         aValue = a.reservation?.customers?.[0]?.customer?.name || '';
@@ -368,7 +515,7 @@ const RecipesPage = () => {
         aValue = a.id;
         bValue = b.id;
     }
-    
+
     if (typeof aValue === 'string') {
       return sortOrder === 'asc' ? aValue.localeCompare(bValue) : bValue.localeCompare(aValue);
     } else {
@@ -385,21 +532,21 @@ const RecipesPage = () => {
       verificationStatus: {},
       byAmount: { low: 0, medium: 0, high: 0 }
     };
-    
+
     payments.forEach(payment => {
       // Payment method stats
       stats.paymentMethods[payment.payment_method] = (stats.paymentMethods[payment.payment_method] || 0) + 1;
-      
+
       // Verification status stats
       stats.verificationStatus[payment.verification_status] = (stats.verificationStatus[payment.verification_status] || 0) + 1;
-      
+
       // Amount range stats (example thresholds)
       const amount = parseFloat(payment.amount);
       if (amount < 1000) stats.byAmount.low++;
       else if (amount < 5000) stats.byAmount.medium++;
       else stats.byAmount.high++;
     });
-    
+
     return stats;
   };
 
@@ -434,9 +581,9 @@ const RecipesPage = () => {
         const now = new Date();
         const start = new Date(now.getFullYear(), now.getMonth(), 1);
         const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        setDateRange({ 
-          start: start.toISOString().split('T')[0], 
-          end: end.toISOString().split('T')[0] 
+        setDateRange({
+          start: start.toISOString().split('T')[0],
+          end: end.toISOString().split('T')[0]
         });
         setVerificationStatusFilter('all');
         setPaymentMethodFilter([]);
@@ -457,13 +604,13 @@ const RecipesPage = () => {
 
   // Check if any filters are active
   const hasActiveFilters = () => {
-    return searchTerm !== '' || 
-           paymentMethodFilter.length > 0 || 
-           verificationStatusFilter !== 'all' || 
-           dateRange.start !== '' || 
-           dateRange.end !== '' || 
-           amountRange.min !== '' || 
-           amountRange.max !== '';
+    return searchTerm !== '' ||
+      paymentMethodFilter.length > 0 ||
+      verificationStatusFilter !== 'all' ||
+      dateRange.start !== '' ||
+      dateRange.end !== '' ||
+      amountRange.min !== '' ||
+      amountRange.max !== '';
   };
 
   // Clear all filters
@@ -479,8 +626,8 @@ const RecipesPage = () => {
 
   // Handle payment method filter toggle
   const togglePaymentMethod = (method) => {
-    setPaymentMethodFilter(prev => 
-      prev.includes(method) 
+    setPaymentMethodFilter(prev =>
+      prev.includes(method)
         ? prev.filter(m => m !== method)
         : [...prev, method]
     );
@@ -501,8 +648,8 @@ const RecipesPage = () => {
   // Get customer names for a payment
   const getCustomerNames = (payment) => {
     if (!payment?.reservation?.customers) return '-';
-    
-    return payment.reservation.customers.map(({ customer }) => 
+
+    return payment.reservation.customers.map(({ customer }) =>
       `${customer.name} ${customer.surname}`
     ).join(', ');
   };
@@ -550,7 +697,7 @@ const RecipesPage = () => {
             {t('common.showing')}: <span className="font-semibold">{filteredPayments.length}</span> {t('common.results')}
           </p>
         </div>
-        <button 
+        <button
           onClick={handleAddPayment}
           className="w-full sm:w-auto flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white py-2.5 sm:py-3 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-white/50 focus:ring-offset-1 focus:ring-offset-green-600 transition-all duration-200 text-sm sm:text-base min-h-[44px]"
         >
@@ -592,31 +739,28 @@ const RecipesPage = () => {
       <div className="border-b border-gray-200 dark:border-gray-700 mx-2 sm:mx-0">
         <nav className="-mb-px flex space-x-4 sm:space-x-8 overflow-x-auto">
           <button
-            className={`py-3 sm:py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors duration-200 ${
-              activeTab === 'all-payments'
-                ? 'border-green-500 text-green-600 dark:text-green-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-            }`}
+            className={`py-3 sm:py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors duration-200 ${activeTab === 'all-payments'
+              ? 'border-green-500 text-green-600 dark:text-green-400'
+              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+              }`}
             onClick={() => setActiveTab('all-payments')}
           >
             {t('payment.allPayments')}
           </button>
           <button
-            className={`py-3 sm:py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors duration-200 ${
-              activeTab === 'payment-history'
-                ? 'border-green-500 text-green-600 dark:text-green-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-            }`}
+            className={`py-3 sm:py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors duration-200 ${activeTab === 'payment-history'
+              ? 'border-green-500 text-green-600 dark:text-green-400'
+              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+              }`}
             onClick={() => setActiveTab('payment-history')}
           >
             {t('payment.history.view')}
           </button>
           <button
-            className={`py-3 sm:py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors duration-200 ${
-              activeTab === 'payment-schedule'
-                ? 'border-green-500 text-green-600 dark:text-green-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
-            }`}
+            className={`py-3 sm:py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors duration-200 ${activeTab === 'payment-schedule'
+              ? 'border-green-500 text-green-600 dark:text-green-400'
+              : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-200'
+              }`}
             onClick={() => setActiveTab('payment-schedule')}
           >
             {t('payment.retailSchedule.view')}
@@ -641,7 +785,7 @@ const RecipesPage = () => {
                       {filterStats.filtered} {t('payment.filters.of')} {filterStats.total} {t('payment.filters.shown')}
                       {hasActiveFilters() && (
                         <span className="ml-2 text-blue-600 dark:text-blue-400 font-medium">
-                          ({Object.values({searchTerm, paymentMethodFilter, verificationStatusFilter, dateRange, amountRange}).filter(v => 
+                          ({Object.values({ searchTerm, paymentMethodFilter, verificationStatusFilter, dateRange, amountRange }).filter(v =>
                             Array.isArray(v) ? v.length > 0 : (typeof v === 'object' ? Object.values(v).some(val => val !== '') : v !== 'all' && v !== '')
                           ).length} {t('payment.filters.activeFilters')})
                         </span>
@@ -690,28 +834,141 @@ const RecipesPage = () => {
               </div>
 
               {/* Main Search */}
-              <div className="relative">
+              <div className="relative" ref={searchContainerRef}>
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <svg className="h-5 w-5 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </div>
                 <input
+                  ref={searchInputRef}
                   type="text"
-                  placeholder={t('payment.filters.searchPlaceholder')}
+                  placeholder={t('payment.filters.searchPlaceholder') + " (" + t('costs.filters.tryCommands', { defaultValue: 'Try /method, /status...' }) + ")"}
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setShowSearchSuggestions(e.target.value.startsWith('/'));
+                  }}
+                  onFocus={() => {
+                    if (searchTerm.startsWith('/')) setShowSearchSuggestions(true);
+                  }}
+                  onBlur={() => {
+                    setTimeout(() => setShowSearchSuggestions(false), 200);
+                  }}
                   className="block w-full pl-10 pr-12 py-3 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200"
                 />
                 {searchTerm && (
                   <button
-                    onClick={() => setSearchTerm('')}
+                    onClick={() => {
+                      setSearchTerm('');
+                      setShowSearchSuggestions(false);
+                    }}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                   >
                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
+                )}
+
+                {/* Search Suggestions Dropdown */}
+                {showSearchSuggestions && (
+                  <div className="absolute z-50 left-0 right-0 mt-2 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 max-h-60 overflow-y-auto animate-fade-in">
+                    {/* 1. Command Suggestions (if no space yet) */}
+                    {!searchTerm.includes(' ') && (
+                      <div className="py-2">
+                        <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                          {t('payment.filters.availableCommands', { defaultValue: 'Available Commands' })}
+                        </div>
+                        {searchCommands.filter(cmd =>
+                          cmd.command.startsWith(searchTerm) ||
+                          cmd.aliases.some(alias => alias.startsWith(searchTerm))
+                        ).map((cmd) => (
+                          <button
+                            key={cmd.command}
+                            className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-3 transition-colors duration-150"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              // If user already started typing an alias, use that, otherwise use the canonical command
+                              const matchingAlias = cmd.aliases.find(a => a.startsWith(searchTerm));
+                              setSearchTerm((matchingAlias || cmd.command) + ' ');
+                              searchInputRef.current?.focus();
+                            }}
+                          >
+                            <span className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400">
+                              {cmd.icon}
+                            </span>
+                            <div>
+                              <p className="text-sm font-medium text-gray-900 dark:text-white">{cmd.command}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400">{cmd.label} - {cmd.description}</p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* 2. Value Suggestions */}
+                    {searchTerm.includes(' ') && (
+                      <div className="py-2">
+                        {(() => {
+                          const [cmd, ...valParts] = searchTerm.split(' ');
+                          const val = valParts.join(' ').toLowerCase();
+
+                          if (cmd === '/method') {
+                            return (
+                              <>
+                                <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                  {t('payment.paymentMethod.title')}
+                                </div>
+                                {['CCP', 'gold', 'hand'].filter(m => t(`payment.paymentMethod.${m}`).toLowerCase().includes(val) || m.toLowerCase().includes(val)).map(m => (
+                                  <button
+                                    key={m}
+                                    className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-3 transition-colors duration-150"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      setSearchTerm(`${cmd} ${m}`);
+                                      setShowSearchSuggestions(false);
+                                    }}
+                                  >
+                                    <div className={`w-2 h-2 rounded-full mr-2 ${m === 'CCP' ? 'bg-blue-500' : m === 'gold' ? 'bg-yellow-500' : 'bg-gray-500'}`}></div>
+                                    <span className="text-sm text-gray-900 dark:text-white">{t(`payment.paymentMethod.${m}`)}</span>
+                                  </button>
+                                ))}
+                              </>
+                            );
+                          }
+                          if (cmd === '/status') {
+                            return (
+                              <>
+                                <div className="px-4 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                                  {t('payment.verification.status')}
+                                </div>
+                                {['pending', 'verified', 'rejected'].filter(s => t(`payment.verification.${s}`).toLowerCase().includes(val) || s.includes(val)).map(s => (
+                                  <button
+                                    key={s}
+                                    className="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center space-x-3 transition-colors duration-150"
+                                    onMouseDown={(e) => {
+                                      e.preventDefault();
+                                      setSearchTerm(`${cmd} ${s}`);
+                                      setShowSearchSuggestions(false);
+                                    }}
+                                  >
+                                    <span className="text-sm text-gray-900 dark:text-white">{t(`payment.verification.${s}`)}</span>
+                                  </button>
+                                ))}
+                              </>
+                            );
+                          }
+
+                          return (
+                            <div className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">
+                              {t('costs.filters.typeToSearch', { defaultValue: 'Type to search...' })}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -751,7 +1008,7 @@ const RecipesPage = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
                         {t('payment.verification.status')}
                       </label>
-                      <select 
+                      <select
                         value={verificationStatusFilter}
                         onChange={(e) => setVerificationStatusFilter(e.target.value)}
                         className="block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200"
@@ -826,7 +1083,7 @@ const RecipesPage = () => {
                       {t('payment.filters.sortResults')}
                     </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <select 
+                      <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value)}
                         className="block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200"
@@ -837,7 +1094,7 @@ const RecipesPage = () => {
                         <option value="verification_status">{t('payment.filters.sortOptions.verificationStatus')}</option>
                         <option value="payment_method">{t('payment.filters.sortOptions.paymentMethod')}</option>
                       </select>
-                      <select 
+                      <select
                         value={sortOrder}
                         onChange={(e) => setSortOrder(e.target.value)}
                         className="block w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200"
@@ -916,10 +1173,10 @@ const RecipesPage = () => {
             <div className="hidden lg:block">
               <div className="overflow-x-auto">
                 <div className="max-h-[calc(100vh-20rem)] overflow-y-auto">
-                  <table className="w-full table-fixed divide-y divide-gray-200 dark:divide-gray-700" style={{minWidth: '900px', maxWidth: '100%'}}>
+                  <table className="w-full table-fixed divide-y divide-gray-200 dark:divide-gray-700" style={{ minWidth: '900px', maxWidth: '100%' }}>
                     <thead className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-700 dark:to-gray-800 sticky top-0 z-10 shadow-sm">
                       <tr>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '20%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '20%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
@@ -927,7 +1184,7 @@ const RecipesPage = () => {
                             <span>{t('customer.name')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '15%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '15%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
@@ -936,7 +1193,7 @@ const RecipesPage = () => {
                             <span>{t('trip.location')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
@@ -944,7 +1201,7 @@ const RecipesPage = () => {
                             <span>{t('payment.amount')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
@@ -952,7 +1209,7 @@ const RecipesPage = () => {
                             <span>{t('payment.paymentMethod.title')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -960,7 +1217,7 @@ const RecipesPage = () => {
                             <span>{t('payment.recipeNumber')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '11%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '11%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -968,7 +1225,7 @@ const RecipesPage = () => {
                             <span>{t('payment.paymentDate')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -976,15 +1233,15 @@ const RecipesPage = () => {
                             <span>{t('payment.verification.status')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '12%'}}>
+                        <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '12%' }}>
                           <div className="flex items-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" />
                             </svg>
-                            <span>{t('remainingBalance')}</span>
+                            <span>{t('reservation.remainingBalance')}</span>
                           </div>
                         </th>
-                        <th className="px-6 py-4 text-center text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{width: '13%'}}>
+                        <th className="px-6 py-4 text-center text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider border-b border-gray-200 dark:border-gray-600" style={{ width: '13%' }}>
                           <div className="flex items-center justify-center space-x-1">
                             <svg className="h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
@@ -1007,8 +1264,8 @@ const RecipesPage = () => {
                         </tr>
                       ) : filteredPayments.length > 0 ? (
                         filteredPayments.map((payment, index) => (
-                          <tr 
-                            key={payment.id} 
+                          <tr
+                            key={payment.id}
                             className={`group hover:bg-gradient-to-r hover:from-gray-50 hover:to-gray-100 dark:hover:from-gray-700 dark:hover:to-gray-600 transition-all duration-200 ${index % 2 === 0 ? 'bg-white dark:bg-gray-800' : 'bg-gray-50/30 dark:bg-gray-750'}`}
                             onContextMenu={(e) => handleRightClick(payment.id, e)}
                           >
@@ -1077,25 +1334,25 @@ const RecipesPage = () => {
                                   if (!payment.reservation) return '-';
                                   const reservation = payment.reservation;
                                   const adjustedPrice = reservation.adjusted_price || 0;
-                                  
+
                                   // Get all payments for this reservation
-                                  const reservationPayments = payments.filter(p => 
-                                    p.reservation_id === reservation.id && 
+                                  const reservationPayments = payments.filter(p =>
+                                    p.reservation_id === reservation.id &&
                                     p.verification_status !== 'rejected'
                                   );
-                                  
+
                                   // Sort by payment date
-                                  const sortedPayments = reservationPayments.sort((a, b) => 
+                                  const sortedPayments = reservationPayments.sort((a, b) =>
                                     new Date(a.payment_date) - new Date(b.payment_date)
                                   );
-                                  
+
                                   // Find cumulative sum up to and including this payment
                                   let cumulativeSum = 0;
                                   for (const p of sortedPayments) {
                                     cumulativeSum += parseFloat(p.amount) || 0;
                                     if (p.id === payment.id) break;
                                   }
-                                  
+
                                   const remaining = Math.max(0, adjustedPrice - cumulativeSum);
                                   return formatPrice(remaining);
                                 })()}
@@ -1104,7 +1361,7 @@ const RecipesPage = () => {
                             <td className="px-6 py-4">
                               <div className="flex items-center justify-center space-x-2">
                                 <div className="flex items-center space-x-1 opacity-80 group-hover:opacity-100 transition-opacity">
-                                  <button 
+                                  <button
                                     className="inline-flex items-center px-3 py-1.5 text-xs font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-105"
                                     onClick={() => handleShowReceipt(payment)}
                                     title={t('receipt.view')}
@@ -1116,7 +1373,7 @@ const RecipesPage = () => {
                                     {t('common.view')}
                                   </button>
                                   <div className="relative dropdown-container">
-                                    <button 
+                                    <button
                                       className="inline-flex items-center px-2 py-1.5 text-xs font-medium rounded-lg text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-1 transition-all duration-200"
                                       title="More actions"
                                       onClick={(e) => handleDropdownToggle(payment.id, e)}
@@ -1126,51 +1383,51 @@ const RecipesPage = () => {
                                       </svg>
                                     </button>
                                     {openDropdownId === payment.id && (
-                                      <div 
+                                      <div
                                         className="absolute top-full mt-1 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 opacity-100 visible transition-all duration-200 z-20"
                                         style={isRTL ? { right: '-150px' } : { right: '0' }}
                                       >
-                                      <div className="py-1">
-                                        <button 
-                                          className="flex items-center w-full px-3 py-2 text-xs text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors"
-                                          onClick={() => handleActionAndClose(() => handleVerifyPayment(payment))}
-                                        >
-                                          <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                          </svg>
-                                          {t('payment.verification.changeStatus')}
-                                        </button>
-                                        {payment.verification_status === 'pending' && (payment.payment_method === 'CCP' || payment.payment_method === 'gold') && (
-                                          <button 
-                                            className="flex items-center w-full px-3 py-2 text-xs text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
-                                            onClick={() => handleActionAndClose(() => handleEditPayment(payment))}
+                                        <div className="py-1">
+                                          <button
+                                            className="flex items-center w-full px-3 py-2 text-xs text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors"
+                                            onClick={() => handleActionAndClose(() => handleVerifyPayment(payment))}
                                           >
                                             <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                                             </svg>
-                                            {t('common.update')}
+                                            {t('payment.verification.changeStatus')}
                                           </button>
-                                        )}
-                                        <button 
-                                          className="flex items-center w-full px-3 py-2 text-xs text-orange-700 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
-                                          onClick={() => handleActionAndClose(() => handleChangeRecipeNumber(payment))}
-                                        >
-                                          <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                          </svg>
-                                          {t('payment.changeRecipeNumber')}
-                                        </button>
-                                        <button 
-                                          className="flex items-center w-full px-3 py-2 text-xs text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                                          onClick={() => handleActionAndClose(() => handleDeletePayment(payment.id))}
-                                        >
-                                          <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                          </svg>
-                                          {t('common.delete')}
-                                        </button>
+                                          {payment.verification_status === 'pending' && (payment.payment_method === 'CCP' || payment.payment_method === 'gold') && (
+                                            <button
+                                              className="flex items-center w-full px-3 py-2 text-xs text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                                              onClick={() => handleActionAndClose(() => handleEditPayment(payment))}
+                                            >
+                                              <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                              </svg>
+                                              {t('common.update')}
+                                            </button>
+                                          )}
+                                          <button
+                                            className="flex items-center w-full px-3 py-2 text-xs text-orange-700 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
+                                            onClick={() => handleActionAndClose(() => handleChangeRecipeNumber(payment))}
+                                          >
+                                            <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                            </svg>
+                                            {t('payment.changeRecipeNumber')}
+                                          </button>
+                                          <button
+                                            className="flex items-center w-full px-3 py-2 text-xs text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                            onClick={() => handleActionAndClose(() => handleDeletePayment(payment.id))}
+                                          >
+                                            <svg className="h-3 w-3 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                            </svg>
+                                            {t('common.delete')}
+                                          </button>
+                                        </div>
                                       </div>
-                                    </div>
                                     )}
                                   </div>
                                 </div>
@@ -1187,23 +1444,23 @@ const RecipesPage = () => {
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
                                 </svg>
                               </div>
-                                                          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                              {hasActiveFilters()
-                                ? 'No Results Found'
-                                : 'No Payment Records'
-                              }
-                            </h3>
-                            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 max-w-md">
-                              {hasActiveFilters()
-                                ? 'Try adjusting your search criteria or filters to find what you\'re looking for.'
-                                : 'Get started by adding your first payment record using the button above.'
-                              }
-                            </p>
-                            {hasActiveFilters() && (
-                              <button 
-                                className="inline-flex items-center px-4 py-2 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-105"
-                                onClick={clearAllFilters}
-                              >
+                              <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+                                {hasActiveFilters()
+                                  ? 'No Results Found'
+                                  : 'No Payment Records'
+                                }
+                              </h3>
+                              <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 max-w-md">
+                                {hasActiveFilters()
+                                  ? 'Try adjusting your search criteria or filters to find what you\'re looking for.'
+                                  : 'Get started by adding your first payment record using the button above.'
+                                }
+                              </p>
+                              {hasActiveFilters() && (
+                                <button
+                                  className="inline-flex items-center px-4 py-2 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-105"
+                                  onClick={clearAllFilters}
+                                >
                                   <svg className="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                                   </svg>
@@ -1231,8 +1488,8 @@ const RecipesPage = () => {
               ) : filteredPayments.length > 0 ? (
                 <div className="space-y-3 p-4">
                   {filteredPayments.map((payment, index) => (
-                    <div 
-                      key={payment.id} 
+                    <div
+                      key={payment.id}
                       className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden hover:shadow-md hover:border-gray-300 dark:hover:border-gray-600 transition-all duration-200"
                       onContextMenu={(e) => handleRightClick(payment.id, e)}
                     >
@@ -1290,7 +1547,7 @@ const RecipesPage = () => {
                               {formatPrice(payment.amount)}
                             </p>
                           </div>
-                          
+
                           <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3">
                             <div className="flex items-center space-x-2">
                               <div className={`h-3 w-3 rounded-full ${payment.payment_method === 'CCP' ? 'bg-blue-500' : payment.payment_method === 'gold' ? 'bg-yellow-500' : 'bg-gray-500'}`}></div>
@@ -1313,25 +1570,25 @@ const RecipesPage = () => {
                                 if (!payment.reservation) return '-';
                                 const reservation = payment.reservation;
                                 const adjustedPrice = reservation.adjusted_price || 0;
-                                
+
                                 // Get all payments for this reservation
-                                const reservationPayments = payments.filter(p => 
-                                  p.reservation_id === reservation.id && 
+                                const reservationPayments = payments.filter(p =>
+                                  p.reservation_id === reservation.id &&
                                   p.verification_status !== 'rejected'
                                 );
-                                
+
                                 // Sort by payment date
-                                const sortedPayments = reservationPayments.sort((a, b) => 
+                                const sortedPayments = reservationPayments.sort((a, b) =>
                                   new Date(a.payment_date) - new Date(b.payment_date)
                                 );
-                                
+
                                 // Find cumulative sum up to and including this payment
                                 let cumulativeSum = 0;
                                 for (const p of sortedPayments) {
                                   cumulativeSum += parseFloat(p.amount) || 0;
                                   if (p.id === payment.id) break;
                                 }
-                                
+
                                 const remaining = Math.max(0, adjustedPrice - cumulativeSum);
                                 return formatPrice(remaining);
                               })()}
@@ -1357,7 +1614,7 @@ const RecipesPage = () => {
                       <div className="bg-gray-50 dark:bg-gray-700/50 px-4 py-3 border-t border-gray-200 dark:border-gray-700">
                         <div className="flex space-x-2 relative">
                           {/* Primary action - View receipt */}
-                          <button 
+                          <button
                             className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-1 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-[1.02]"
                             onClick={() => handleShowReceipt(payment)}
                           >
@@ -1367,10 +1624,10 @@ const RecipesPage = () => {
                             </svg>
                             {t('receipt.view')}
                           </button>
-                          
+
                           {/* More actions dropdown */}
                           <div className="relative dropdown-container">
-                            <button 
+                            <button
                               className="px-3 py-2.5 text-sm font-medium rounded-lg text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-1 transition-all duration-200"
                               title="More actions"
                               onClick={(e) => handleDropdownToggle(payment.id, e)}
@@ -1380,12 +1637,12 @@ const RecipesPage = () => {
                               </svg>
                             </button>
                             {openDropdownId === payment.id && (
-                              <div 
+                              <div
                                 className="absolute bottom-full mb-1 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 opacity-100 visible transition-all duration-200 z-20"
                                 style={isRTL ? { right: '-150px' } : { right: '0' }}
                               >
                                 <div className="py-1">
-                                  <button 
+                                  <button
                                     className="flex items-center w-full px-3 py-2 text-sm text-purple-700 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors"
                                     onClick={() => handleActionAndClose(() => handleVerifyPayment(payment))}
                                   >
@@ -1395,7 +1652,7 @@ const RecipesPage = () => {
                                     {t('payment.verification.changeStatus')}
                                   </button>
                                   {payment.verification_status === 'pending' && (payment.payment_method === 'CCP' || payment.payment_method === 'gold') && (
-                                    <button 
+                                    <button
                                       className="flex items-center w-full px-3 py-2 text-sm text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
                                       onClick={() => handleActionAndClose(() => handleEditPayment(payment))}
                                     >
@@ -1405,7 +1662,7 @@ const RecipesPage = () => {
                                       {t('common.update')}
                                     </button>
                                   )}
-                                  <button 
+                                  <button
                                     className="flex items-center w-full px-3 py-2 text-sm text-orange-700 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors"
                                     onClick={() => handleActionAndClose(() => handleChangeRecipeNumber(payment))}
                                   >
@@ -1414,7 +1671,7 @@ const RecipesPage = () => {
                                     </svg>
                                     {t('payment.changeRecipeNumber')}
                                   </button>
-                                  <button 
+                                  <button
                                     className="flex items-center w-full px-3 py-2 text-sm text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
                                     onClick={() => handleActionAndClose(() => handleDeletePayment(payment.id))}
                                   >
@@ -1452,7 +1709,7 @@ const RecipesPage = () => {
                     }
                   </p>
                   {hasActiveFilters() && (
-                    <button 
+                    <button
                       className="inline-flex items-center px-6 py-3 text-sm font-medium rounded-lg text-white bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 shadow-sm hover:shadow-md transition-all duration-200 transform hover:scale-105"
                       onClick={clearAllFilters}
                     >
@@ -1480,14 +1737,25 @@ const RecipesPage = () => {
         payment={selectedPayment}
         onSave={handleSavePayment}
       />
-      
+
       {/* Receipt modal */}
       <ReceiptModal
         isOpen={isReceiptModalOpen}
         onClose={() => setIsReceiptModalOpen(false)}
         payment={selectedReceiptPayment}
       />
-      
+
+      {/* Customer Selection Modal */}
+      <CustomerSelectionModal
+        isOpen={isCustomerSelectionModalOpen}
+        onClose={() => {
+          setIsCustomerSelectionModalOpen(false);
+          setPendingReceiptPayment(null);
+        }}
+        customers={customerSelectionList}
+        onSelect={handleCustomerSelected}
+      />
+
       {/* Verification modal */}
       <PaymentVerificationModal
         isOpen={isVerificationModalOpen}

@@ -650,6 +650,7 @@ ipcMain.handle('reservations:getAll', async () => {
     const reservations = await prisma.reservation.findMany({
       include: {
         trip: true,
+        agent: true,
         customers: {
           include: {
             customer: true
@@ -672,6 +673,7 @@ ipcMain.handle('reservations:getAllWithPaymentDetails', async () => {
     const reservations = await prisma.reservation.findMany({
       include: {
         trip: true,
+        agent: true,
         customers: {
           include: {
             customer: true
@@ -718,6 +720,7 @@ ipcMain.handle('reservations:getById', async (_, id) => {
       where: { id: reservationId },
       include: {
         trip: true,
+        agent: true,
         customers: {
           include: {
             customer: true
@@ -735,8 +738,9 @@ ipcMain.handle('reservations:getById', async (_, id) => {
 
 ipcMain.handle('reservations:create', async (_, reservationData) => {
   try {
-    // Extract customers data from the input
-    const { customers: customersData, ...mainData } = reservationData;
+    // Extract customers data and agent_id from the input
+    const { customers: customersData, agent_id, ...mainData } = reservationData;
+    const parsedAgentId = agent_id ? parseInt(agent_id, 10) : null;
     
     // Start a transaction to create reservation and scheduled payments together
     return await prisma.$transaction(
@@ -745,6 +749,7 @@ ipcMain.handle('reservations:create', async (_, reservationData) => {
         const reservation = await tx.reservation.create({
           data: {
             ...mainData,
+            agent_id: parsedAgentId,
             customers: {
               create: customersData.map(c => ({
                 customer: {
@@ -757,6 +762,7 @@ ipcMain.handle('reservations:create', async (_, reservationData) => {
           },
           include: {
             trip: true,
+            agent: true,
             customers: {
               include: {
                 customer: true
@@ -852,33 +858,40 @@ ipcMain.handle('reservations:create', async (_, reservationData) => {
 
 ipcMain.handle('reservations:update', async (_, data) => {
   try {
-    const { id, customers: customersData, ...updateData } = data;
+    const { id, customers: customersData, agent_id, ...updateData } = data;
+    const parsedAgentId = agent_id ? parseInt(agent_id, 10) : (agent_id === null ? null : undefined);
     
     // Start a transaction to update reservation and regenerate scheduled payments if needed
     return await prisma.$transaction(
       async (tx) => {
-        // First delete existing customer relationships
-        await tx.reservationCustomer.deleteMany({
-          where: { reservation_id: id }
-        });
+        // Delete existing customer relationships ONLY if customersData is explicitly provided
+        if (Array.isArray(customersData)) {
+          await tx.reservationCustomer.deleteMany({
+            where: { reservation_id: id }
+          });
+        }
         
-        // Then update reservation with new data and create new customer relationships
+        // Then update reservation with new data
         const reservation = await tx.reservation.update({
           where: { id },
           data: {
             ...updateData,
-            customers: {
-              create: customersData.map(c => ({
-                customer: {
-                  connect: {
-                    id: c.customer_id
+            ...(parsedAgentId !== undefined ? { agent_id: parsedAgentId } : {}),
+            ...(Array.isArray(customersData) ? {
+              customers: {
+                create: customersData.map(c => ({
+                  customer: {
+                    connect: {
+                      id: c.customer_id
+                    }
                   }
-                }
-              }))
-            }
+                }))
+              }
+            } : {})
           },
           include: {
             trip: true,
+            agent: true,
             customers: {
               include: {
                 customer: true
@@ -2915,6 +2928,562 @@ ipcMain.handle('sync:get-sync-state', async (_, entityType) => {
 // Full database upload
 ipcMain.handle('sync:upload-full-database', async () => {
   return await dataSyncService.uploadFullDatabase();
+});
+
+
+// ============================================================
+// Agent (Intermediary) IPC Handlers
+// ============================================================
+
+// Get all agents with their linked customers and reservations count
+ipcMain.handle('agents:getAll', async () => {
+  try {
+    const agents = await prisma.agent.findMany({
+      where: { deleted_at: null },
+      include: {
+        reservations: {
+          include: {
+            trip: true,
+            customers: {
+              include: {
+                customer: true
+              }
+            }
+          }
+        },
+        customers: {
+          include: {
+            customer: true
+          }
+        }
+      },
+      orderBy: { creation_date: 'desc' }
+    });
+    return { success: true, data: agents };
+  } catch (error) {
+    console.error('Failed to get agents:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Get agent by ID with full customer and reservation details
+ipcMain.handle('agents:getById', async (_, id) => {
+  try {
+    const agentId = parseInt(id, 10);
+    if (isNaN(agentId)) throw new Error(`Invalid agent ID: ${id}`);
+
+    const agent = await prisma.agent.findUnique({
+      where: { id: agentId },
+      include: {
+        reservations: {
+          include: {
+            trip: true,
+            customers: {
+              include: {
+                customer: true
+              }
+            },
+            payments: true
+          }
+        },
+        customers: {
+          include: {
+            customer: {
+              include: {
+                reservations: {
+                  include: {
+                    reservation: {
+                      include: {
+                        trip: true,
+                        payments: true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+    return { success: true, data: agent };
+  } catch (error) {
+    console.error(`Failed to get agent ${id}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Create new agent
+ipcMain.handle('agents:create', async (_, agentData) => {
+  try {
+    const { customerIds, ...data } = agentData;
+    const agent = await prisma.agent.create({
+      data: {
+        ...data,
+        customers: customerIds && customerIds.length > 0 ? {
+          create: customerIds.map(cid => ({ customer_id: cid }))
+        } : undefined
+      },
+      include: {
+        customers: { include: { customer: true } }
+      }
+    });
+    return { success: true, data: agent };
+  } catch (error) {
+    console.error('Failed to create agent:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Update agent
+ipcMain.handle('agents:update', async (_, { id, ...agentData }) => {
+  try {
+    const { customerIds, ...data } = agentData;
+    const agent = await prisma.agent.update({
+      where: { id },
+      data,
+      include: {
+        customers: { include: { customer: true } }
+      }
+    });
+    return { success: true, data: agent };
+  } catch (error) {
+    console.error(`Failed to update agent ${id}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Delete agent
+ipcMain.handle('agents:delete', async (_, id) => {
+  try {
+    await prisma.agentCustomer.deleteMany({ where: { agent_id: id } });
+    await prisma.agent.delete({ where: { id } });
+    return { success: true };
+  } catch (error) {
+    console.error(`Failed to delete agent ${id}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Add customer to agent
+ipcMain.handle('agents:addCustomer', async (_, { agentId, customerId }) => {
+  try {
+    const link = await prisma.agentCustomer.upsert({
+      where: { agent_id_customer_id: { agent_id: agentId, customer_id: customerId } },
+      update: {},
+      create: { agent_id: agentId, customer_id: customerId }
+    });
+    return { success: true, data: link };
+  } catch (error) {
+    console.error('Failed to add customer to agent:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Remove customer from agent
+ipcMain.handle('agents:removeCustomer', async (_, { agentId, customerId }) => {
+  try {
+    await prisma.agentCustomer.delete({
+      where: { agent_id_customer_id: { agent_id: agentId, customer_id: customerId } }
+    });
+    return { success: true };
+  } catch (error) {
+    console.error('Failed to remove customer from agent:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Get invoice data for an agent — returns agent info + customers + their reservations/trips
+ipcMain.handle('agents:getInvoiceData', async (_, agentId) => {
+  try {
+    const id = parseInt(agentId, 10);
+    if (isNaN(id)) throw new Error(`Invalid agent ID: ${agentId}`);
+
+    const agent = await prisma.agent.findUnique({
+      where: { id },
+      include: {
+        reservations: {
+          include: {
+            trip: true,
+            customers: {
+              include: { customer: true }
+            },
+            payments: true
+          }
+        },
+        customers: {
+          include: {
+            customer: {
+              include: {
+                reservations: {
+                  include: {
+                    reservation: {
+                      include: {
+                        trip: true,
+                        payments: true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!agent) return { success: false, error: 'Agent not found' };
+
+    const lines = [];
+    const processedKeys = new Set();
+
+    // 1. Process customers from reservations linked directly to this agent
+    if (agent.reservations && agent.reservations.length > 0) {
+      for (const res of agent.reservations) {
+        if (!res || res.status === 'canceled') continue;
+        const trip = res.trip;
+        const custCount = (res.customers || []).length || 1;
+        const pricePerCust = (res.adjusted_price || 0) / custCount;
+
+        for (const rc of res.customers || []) {
+          const cust = rc.customer;
+          if (!cust) continue;
+          const key = `res-${res.id}-cust-${cust.id}`;
+          if (processedKeys.has(key)) continue;
+          processedKeys.add(key);
+
+          lines.push({
+            customer_id: cust.id,
+            customer_name: `${cust.name} ${cust.surname}`,
+            passport_number: cust.passport_number,
+            trip_id: trip?.id || null,
+            trip_location: trip?.location || 'غير محدد',
+            departure_date: trip?.departure_date || null,
+            return_date: trip?.return_date || null,
+            quantity: 1,
+            unit_price: pricePerCust,
+            total: pricePerCust,
+            reservation_id: res.id,
+            payment_status: res.payment_status
+          });
+        }
+      }
+    }
+
+    // 2. Legacy fallback for direct AgentCustomer links (if any)
+    for (const ac of agent.customers || []) {
+      const cust = ac.customer;
+      if (!cust) continue;
+      
+      // Check if this customer is already included
+      const alreadyIncluded = lines.some(l => l.customer_id === cust.id);
+      if (alreadyIncluded) continue;
+
+      const validReservations = (cust.reservations || [])
+        .map(rc => rc.reservation)
+        .filter(res => res && res.trip && res.payment_status !== 'canceled')
+        .sort((a, b) => new Date(b.trip.departure_date) - new Date(a.trip.departure_date));
+
+      if (validReservations.length > 0) {
+        const res = validReservations[0];
+        lines.push({
+          customer_id: cust.id,
+          customer_name: `${cust.name} ${cust.surname}`,
+          passport_number: cust.passport_number,
+          trip_id: res.trip.id,
+          trip_location: res.trip.location,
+          departure_date: res.trip.departure_date,
+          return_date: res.trip.return_date,
+          quantity: 1,
+          unit_price: res.adjusted_price || 0,
+          total: res.adjusted_price || 0,
+          reservation_id: res.id,
+          payment_status: res.payment_status
+        });
+      } else {
+        lines.push({
+          customer_id: cust.id,
+          customer_name: `${cust.name} ${cust.surname}`,
+          passport_number: cust.passport_number,
+          trip_id: null,
+          trip_location: 'غير محدد',
+          departure_date: null,
+          return_date: null,
+          quantity: 1,
+          unit_price: 0,
+          total: 0,
+          reservation_id: null,
+          payment_status: null
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        agent: {
+          id: agent.id,
+          name: agent.name,
+          phone: agent.phone,
+          email: agent.email,
+          address: agent.address
+        },
+        lines,
+        subtotal: lines.reduce((s, l) => s + l.total, 0)
+      }
+    };
+  } catch (error) {
+    console.error(`Failed to get invoice data for agent ${agentId}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// ============================================================
+// Agent Invoice IPC Handlers
+// ============================================================
+
+// Get all invoices for a specific agent
+ipcMain.handle('agentInvoices:getAllByAgent', async (_, agentId) => {
+  try {
+    const id = parseInt(agentId, 10);
+    if (isNaN(id)) throw new Error(`Invalid agent ID: ${agentId}`);
+
+    const invoices = await prisma.agentInvoice.findMany({
+      where: { agent_id: id },
+      include: {
+        customers: {
+          include: {
+            customer: true
+          }
+        }
+      },
+      orderBy: { creation_date: 'desc' }
+    });
+    return { success: true, data: invoices };
+  } catch (error) {
+    console.error(`Failed to get invoices for agent ${agentId}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Create a new agent invoice
+ipcMain.handle('agentInvoices:create', async (_, { agentId, invoiceNumber, discountType, discountValue, notes, customerIds }) => {
+  try {
+    const parsedAgentId = parseInt(agentId, 10);
+    if (isNaN(parsedAgentId)) throw new Error(`Invalid agent ID: ${agentId}`);
+
+    // Check if invoice number is unique
+    const existing = await prisma.agentInvoice.findUnique({
+      where: { invoice_number: invoiceNumber }
+    });
+    if (existing) {
+      throw new Error(`رقم الفاتورة ${invoiceNumber} مستخدم بالفعل. يرجى اختيار رقم آخر.`);
+    }
+
+    const invoice = await prisma.agentInvoice.create({
+      data: {
+        agent_id: parsedAgentId,
+        invoice_number: invoiceNumber,
+        discount_type: discountType || 'amount',
+        discount_value: parseFloat(discountValue) || 0,
+        notes: notes || '',
+        customers: customerIds && customerIds.length > 0 ? {
+          create: customerIds.map(cid => ({ customer_id: cid }))
+        } : undefined
+      },
+      include: {
+        customers: { include: { customer: true } }
+      }
+    });
+    return { success: true, data: invoice };
+  } catch (error) {
+    console.error('Failed to create agent invoice:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Update an agent invoice
+ipcMain.handle('agentInvoices:update', async (_, { id, invoiceNumber, discountType, discountValue, notes, customerIds }) => {
+  try {
+    const invoiceId = parseInt(id, 10);
+    if (isNaN(invoiceId)) throw new Error(`Invalid invoice ID: ${id}`);
+
+    // Check if invoice number is unique (and not this one)
+    const existing = await prisma.agentInvoice.findFirst({
+      where: {
+        invoice_number: invoiceNumber,
+        NOT: { id: invoiceId }
+      }
+    });
+    if (existing) {
+      throw new Error(`رقم الفاتورة ${invoiceNumber} مستخدم بالفعل في فاتورة أخرى.`);
+    }
+
+    // Update invoice text fields + recreate customer links in transaction
+    const invoice = await prisma.$transaction(async (tx) => {
+      // Delete existing links
+      await tx.agentInvoiceCustomer.deleteMany({
+        where: { invoice_id: invoiceId }
+      });
+
+      // Update invoice
+      return await tx.agentInvoice.update({
+        where: { id: invoiceId },
+        data: {
+          invoice_number: invoiceNumber,
+          discount_type: discountType || 'amount',
+          discount_value: parseFloat(discountValue) || 0,
+          notes: notes || '',
+          customers: customerIds && customerIds.length > 0 ? {
+            create: customerIds.map(cid => ({ customer_id: cid }))
+          } : undefined
+        },
+        include: {
+          customers: { include: { customer: true } }
+        }
+      });
+    });
+
+    return { success: true, data: invoice };
+  } catch (error) {
+    console.error(`Failed to update agent invoice ${id}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+// Update invoice discount specifically
+ipcMain.handle('agentInvoices:updateDiscount', async (_, { invoiceId, discountType, discountValue }) => {
+  try {
+    const id = parseInt(invoiceId, 10);
+    if (isNaN(id)) throw new Error(`Invalid invoice ID: ${invoiceId}`);
+
+    await prisma.agentInvoice.update({
+      where: { id },
+      data: {
+        discount_type: discountType || 'amount',
+        discount_value: parseFloat(discountValue) || 0
+      }
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error(`Failed to update discount for agent invoice ${invoiceId}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Delete an agent invoice
+ipcMain.handle('agentInvoices:delete', async (_, id) => {
+  try {
+    const invoiceId = parseInt(id, 10);
+    if (isNaN(invoiceId)) throw new Error(`Invalid invoice ID: ${id}`);
+
+    await prisma.agentInvoiceCustomer.deleteMany({ where: { invoice_id: invoiceId } });
+    await prisma.agentInvoice.delete({ where: { id: invoiceId } });
+    return { success: true };
+  } catch (error) {
+    console.error(`Failed to delete agent invoice ${id}:`, error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Get print data for a specific agent invoice
+ipcMain.handle('agentInvoices:getPrintData', async (_, invoiceId) => {
+  try {
+    const id = parseInt(invoiceId, 10);
+    if (isNaN(id)) throw new Error(`Invalid invoice ID: ${invoiceId}`);
+
+    const invoice = await prisma.agentInvoice.findUnique({
+      where: { id },
+      include: {
+        agent: true,
+        customers: {
+          include: {
+            customer: {
+              include: {
+                reservations: {
+                  include: {
+                    reservation: {
+                      include: {
+                        trip: true,
+                        payments: true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!invoice) return { success: false, error: 'Invoice not found' };
+
+    // Build invoice lines: ONE line per linked customer in this invoice
+    const lines = [];
+    for (const ic of invoice.customers) {
+      const cust = ic.customer;
+
+      // Get valid reservations: exclude cancelled, sort by departure date descending
+      const validReservations = (cust.reservations || [])
+        .map(rc => rc.reservation)
+        .filter(res => res && res.trip && res.payment_status !== 'canceled')
+        .sort((a, b) => new Date(b.trip.departure_date) - new Date(a.trip.departure_date));
+
+      if (validReservations.length > 0) {
+        const res = validReservations[0];
+        lines.push({
+          customer_id: cust.id,
+          customer_name: `${cust.name} ${cust.surname}`,
+          passport_number: cust.passport_number,
+          trip_id: res.trip.id,
+          trip_location: res.trip.location,
+          trip_price: res.trip.price || 0,
+          departure_date: res.trip.departure_date,
+          return_date: res.trip.return_date,
+          quantity: 1,
+          unit_price: res.adjusted_price || 0,
+          total: res.adjusted_price || 0,
+          reservation_id: res.id,
+          payment_status: res.payment_status
+        });
+      } else {
+        lines.push({
+          customer_id: cust.id,
+          customer_name: `${cust.name} ${cust.surname}`,
+          passport_number: cust.passport_number,
+          trip_id: null,
+          trip_location: 'غير محدد',
+          trip_price: 0,
+          departure_date: null,
+          return_date: null,
+          quantity: 1,
+          unit_price: 0,
+          total: 0,
+          reservation_id: null,
+          payment_status: null
+        });
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        id: invoice.id,
+        invoice_number: invoice.invoice_number,
+        discount_type: invoice.discount_type,
+        discount_value: invoice.discount_value,
+        notes: invoice.notes,
+        creation_date: invoice.creation_date,
+        agent: invoice.agent,
+        lines,
+        subtotal: lines.reduce((s, l) => s + l.total, 0)
+      }
+    };
+  } catch (error) {
+    console.error(`Failed to get print data for agent invoice ${invoiceId}:`, error);
+    return { success: false, error: error.message };
+  }
 });
 
 // Clean up Prisma when the app is quitting

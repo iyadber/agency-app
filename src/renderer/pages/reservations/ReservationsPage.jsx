@@ -357,6 +357,13 @@ const ReservationsPage = () => {
                       <div className="truncate max-w-[150px]" title={getCustomerNames(reservation)}>
                         {getCustomerNames(reservation)}
                       </div>
+                      {reservation.agent && (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+                            🤝 {reservation.agent.name}
+                          </span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-3 sm:px-4 md:px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-gray-200">
                       {formatDate(reservation.reservation_date)}

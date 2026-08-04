@@ -76,15 +76,13 @@ const connectDatabase = async () => {
     
     await prisma.$connect();
     
-    // Ensure database schema exists
+    // Ensure database schema and column migrations exist
     try {
-      // Test if we can query the database
-      await prisma.$queryRaw`SELECT 1`;
-      console.log('Database connection test successful');
-    } catch (schemaError) {
-      console.log('Database schema might be missing, creating tables...');
-      // If the query fails, likely because tables don't exist, create them
       await initializeDatabaseSchema();
+      await runColumnMigrations();
+      console.log('Database connection test & migrations successful');
+    } catch (schemaError) {
+      console.error('Error during database schema/migrations initialization:', schemaError);
     }
     
     console.log('Database connected successfully');
@@ -93,6 +91,43 @@ const connectDatabase = async () => {
     console.error('Database connection error:', error);
     throw error;
   }
+};
+
+// Helper function to check and add missing columns
+const ensureColumnExists = async (tableName, columnName, columnDefinition) => {
+  try {
+    const tableInfo = await prisma.$queryRawUnsafe(`PRAGMA table_info("${tableName}")`);
+    const exists = Array.isArray(tableInfo) && tableInfo.some(col => col.name === columnName);
+    if (!exists) {
+      console.log(`Adding missing column ${columnName} to table ${tableName}...`);
+      await prisma.$executeRawUnsafe(`ALTER TABLE "${tableName}" ADD COLUMN ${columnName} ${columnDefinition}`);
+    }
+  } catch (err) {
+    console.error(`Failed to check/add column ${columnName} on ${tableName}:`, err.message);
+  }
+};
+
+// Run column migrations for existing databases
+const runColumnMigrations = async () => {
+  console.log('Checking and running automatic column migrations...');
+  await ensureColumnExists('Reservation', 'agent_id', 'INTEGER REFERENCES Agent(id) ON DELETE SET NULL');
+  await ensureColumnExists('Reservation', 'updated_at', 'DATETIME');
+  await ensureColumnExists('Reservation', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('Trip', 'season', 'TEXT');
+  await ensureColumnExists('Trip', 'updated_at', 'DATETIME');
+  await ensureColumnExists('Trip', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('Customer', 'updated_at', 'DATETIME');
+  await ensureColumnExists('Customer', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('Payment', 'recipe_number', 'TEXT');
+  await ensureColumnExists('Payment', 'updated_at', 'DATETIME');
+  await ensureColumnExists('Payment', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('ScheduledPayment', 'updated_at', 'DATETIME');
+  await ensureColumnExists('ScheduledPayment', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('Notification', 'updated_at', 'DATETIME');
+  await ensureColumnExists('Notification', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('Cost', 'deleted_at', 'DATETIME');
+  await ensureColumnExists('CostPayment', 'updated_at', 'DATETIME');
+  await ensureColumnExists('CostPayment', 'deleted_at', 'DATETIME');
 };
 
 // Initialize database schema if it doesn't exist
@@ -111,7 +146,55 @@ const initializeDatabaseSchema = async () => {
         email TEXT,
         image_path TEXT,
         creation_date DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at DATETIME
+        updated_at DATETIME,
+        deleted_at DATETIME
+      );
+    `;
+
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS Agent (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT,
+        email TEXT,
+        address TEXT,
+        notes TEXT,
+        creation_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME,
+        deleted_at DATETIME
+      );
+    `;
+
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS AgentCustomer (
+        agent_id INTEGER NOT NULL,
+        customer_id INTEGER NOT NULL,
+        PRIMARY KEY (agent_id, customer_id),
+        FOREIGN KEY (agent_id) REFERENCES Agent(id) ON DELETE CASCADE,
+        FOREIGN KEY (customer_id) REFERENCES Customer(id) ON DELETE CASCADE
+      );
+    `;
+
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS AgentInvoice (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_id INTEGER NOT NULL,
+        invoice_number TEXT NOT NULL UNIQUE,
+        discount_type TEXT DEFAULT 'percent',
+        discount_value REAL DEFAULT 0,
+        notes TEXT,
+        creation_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (agent_id) REFERENCES Agent(id) ON DELETE CASCADE
+      );
+    `;
+
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS AgentInvoiceCustomer (
+        invoice_id INTEGER NOT NULL,
+        customer_id INTEGER NOT NULL,
+        PRIMARY KEY (invoice_id, customer_id),
+        FOREIGN KEY (invoice_id) REFERENCES AgentInvoice(id) ON DELETE CASCADE,
+        FOREIGN KEY (customer_id) REFERENCES Customer(id) ON DELETE CASCADE
       );
     `;
 
@@ -127,7 +210,10 @@ const initializeDatabaseSchema = async () => {
         photo_path TEXT,
         description TEXT,
         status TEXT NOT NULL DEFAULT 'active',
+        season TEXT,
         creation_date DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME,
+        deleted_at DATETIME,
         room_types TEXT,
         food_options TEXT
       );
@@ -137,6 +223,7 @@ const initializeDatabaseSchema = async () => {
       CREATE TABLE IF NOT EXISTS Reservation (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         trip_id INTEGER NOT NULL,
+        agent_id INTEGER,
         reservation_date DATETIME DEFAULT CURRENT_TIMESTAMP,
         adjusted_price REAL NOT NULL,
         payment_type TEXT NOT NULL,
@@ -148,7 +235,10 @@ const initializeDatabaseSchema = async () => {
         initial_payment REAL,
         retail_payment_amount REAL,
         retail_payment_start_date DATETIME,
-        FOREIGN KEY (trip_id) REFERENCES Trip(id) ON DELETE CASCADE
+        updated_at DATETIME,
+        deleted_at DATETIME,
+        FOREIGN KEY (trip_id) REFERENCES Trip(id) ON DELETE CASCADE,
+        FOREIGN KEY (agent_id) REFERENCES Agent(id) ON DELETE SET NULL
       );
     `;
     
@@ -170,9 +260,12 @@ const initializeDatabaseSchema = async () => {
         payment_method TEXT NOT NULL,
         payment_date DATETIME DEFAULT CURRENT_TIMESTAMP,
         reference_number TEXT,
+        recipe_number TEXT,
         notes TEXT,
         verification_status TEXT NOT NULL DEFAULT 'pending',
         scheduled_payment_id INTEGER,
+        updated_at DATETIME,
+        deleted_at DATETIME,
         FOREIGN KEY (reservation_id) REFERENCES Reservation(id) ON DELETE CASCADE
       );
     `;
@@ -186,6 +279,8 @@ const initializeDatabaseSchema = async () => {
         status TEXT NOT NULL DEFAULT 'pending',
         payment_date DATETIME,
         notes TEXT,
+        updated_at DATETIME,
+        deleted_at DATETIME,
         FOREIGN KEY (reservation_id) REFERENCES Reservation(id) ON DELETE CASCADE
       );
     `;
@@ -202,6 +297,8 @@ const initializeDatabaseSchema = async () => {
         read BOOLEAN NOT NULL DEFAULT FALSE,
         read_at DATETIME,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME,
+        deleted_at DATETIME,
         expires_at DATETIME,
         action_url TEXT,
         metadata TEXT
@@ -231,6 +328,7 @@ const initializeDatabaseSchema = async () => {
         approved_by TEXT,
         creation_date DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME,
+        deleted_at DATETIME,
         FOREIGN KEY (trip_id) REFERENCES Trip(id) ON DELETE SET NULL
       );
     `;
@@ -244,7 +342,21 @@ const initializeDatabaseSchema = async () => {
         payment_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         reference_number TEXT,
         notes TEXT,
+        updated_at DATETIME,
+        deleted_at DATETIME,
         FOREIGN KEY (cost_id) REFERENCES Cost(id) ON DELETE CASCADE
+      );
+    `;
+
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS SyncState (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_type TEXT UNIQUE NOT NULL,
+        last_pulled_at DATETIME,
+        last_pushed_at DATETIME,
+        last_sync_token TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME
       );
     `;
     

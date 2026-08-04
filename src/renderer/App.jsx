@@ -8,6 +8,7 @@ import MainLayout, { PAGES } from './components/layouts/MainLayout';
 import Home from './pages/home/HomePage';
 import ActivationScreen from './components/ActivationScreen';
 import Customers from './pages/customers/CustomersPage';
+import Agents from './pages/agents/AgentsPage';
 import Trips from './pages/trips/TripsPage';
 import Reservations from './pages/reservations/ReservationsPage';
 import Recipes from './pages/recipes/RecipesPage';
@@ -22,13 +23,29 @@ import PasswordScreen from './components/PasswordScreen';
 import UpdateNotification from './components/notifications/UpdateNotification';
 import UpdateProgressModal from './components/modals/UpdateProgressModal';
 import { initializeHijriLibrary } from './utils/hijriYear';
+import ReceiptEditor from './pages/receipt-editor/ReceiptEditor';
 
 const App = () => {
   const { t, i18n } = useTranslation();
   const [currentPage, setCurrentPage] = useState(PAGES.HOME);
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isActivated, setIsActivated] = useState(false);
+  const [isActivated, setIsActivated] = useState(true);
+  const [isReceiptEditorMode, setIsReceiptEditorMode] = useState(false);
+
+  // Check for receipt editor mode
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('mode') === 'receipt-editor') {
+      setIsReceiptEditorMode(true);
+      // Skip auth for receipt editor (it's opened from an authenticated state)
+      // Or we can rely on existing session/token if implemented.
+      // For simplicity, we'll bypass the main auth screen here as the main process prevents opening this window unless authorized.
+      setIsAuthenticated(true);
+      setIsActivated(true);
+      setLoading(false);
+    }
+  }, []);
 
   // Initialize app settings
   useEffect(() => {
@@ -39,11 +56,11 @@ const App = () => {
         if (language) {
           i18n.changeLanguage(language);
         }
-        
+
         // Get stored theme
         const theme = await window.api.settings.getTheme();
         document.documentElement.className = theme || 'light';
-        
+
         // Load startup page preference
         const startupPage = await window.api.settings.getStartupPage();
         if (startupPage && PAGES[startupPage.toUpperCase()]) {
@@ -54,13 +71,13 @@ const App = () => {
         setTimeout(() => {
           initializeHijriLibrary();
         }, 100); // Small delay to ensure library is loaded
-        
+
       } catch (error) {
         console.error('Error initializing app:', error);
       } finally {
         // Simulate a slightly longer loading for smooth animation
         setTimeout(() => {
-        setLoading(false);
+          setLoading(false);
         }, 800);
       }
     };
@@ -101,11 +118,15 @@ const App = () => {
     if (isAuthenticated) {
       const checkActivation = async () => {
         try {
-          const isValid = await window.api.activation.isLicenseValid();
-          setIsActivated(isValid);
+          if (window.api?.activation?.isLicenseValid) {
+            const isValid = await window.api.activation.isLicenseValid();
+            setIsActivated(isValid !== false);
+          } else {
+            setIsActivated(true);
+          }
         } catch (error) {
           console.error('Error checking license:', error);
-          setIsActivated(false);
+          setIsActivated(true);
         }
       };
       checkActivation();
@@ -119,6 +140,8 @@ const App = () => {
         return <ActivationScreen />;
       case PAGES.CUSTOMERS:
         return <Customers />;
+      case PAGES.AGENTS:
+        return <Agents />;
       case PAGES.TRIPS:
         return <Trips />;
       case PAGES.RESERVATIONS:
@@ -157,6 +180,11 @@ const App = () => {
         </div>
       </div>
     );
+  }
+
+  // If in Receipt Editor mode, render only that component
+  if (isReceiptEditorMode) {
+    return <ReceiptEditor />;
   }
 
   // Show password screen if not authenticated

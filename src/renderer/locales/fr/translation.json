@@ -1884,5 +1884,21 @@
       "noPaymentsToProcess": "Aucun paiement à traiter. Veuillez ajuster votre budget ou les filtres.",
       "somePaymentsFailed": "Échec du traitement de {{count}} paiements. Veuillez vérifier les logs d'erreur."
     }
+  },
+  "update": {
+    "updateAvailable": "Mise à Jour Disponible",
+    "downloading": "Téléchargement de la Mise à Jour",
+    "readyToInstall": "Prêt à Installer",
+    "newVersionAvailable": "Une nouvelle version {{version}} est disponible",
+    "downloadingProgress": "Téléchargement... {{progress}}%",
+    "readyToInstallDescription": "La mise à jour a été téléchargée et est prête à être installée",
+    "download": "Télécharger",
+    "remindLater": "Me Rappeler Plus Tard",
+    "installNow": "Installer Maintenant",
+    "installLater": "Installer Plus Tard",
+    "downloadComplete": "Téléchargement Terminé",
+    "error": "Erreur de Mise à Jour",
+    "downloadError": "Échec du téléchargement de la mise à jour",
+    "installError": "Échec de l'installation de la mise à jour"
   }
 }

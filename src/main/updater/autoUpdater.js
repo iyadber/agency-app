@@ -36,7 +36,14 @@ class AutoUpdaterService extends EventEmitter {
       autoUpdater.autoDownload = process.env.UPDATE_DOWNLOAD_AUTO === 'true' ? true : false; // Don't auto-download by default
       autoUpdater.autoInstallOnAppQuit = true; // Install update when app quits
       autoUpdater.disableWebInstaller = true; // Force full installer (avoid web installer) to get progress events
-      autoUpdater.disableDifferentialDownload = true; // Avoid blockmap differential path which can hide progress
+      autoUpdater.disableDifferentialDownload = false; // Enable blockmap differential downloads (download changed parts only)
+      
+      // Set the correct artifact name to match the actual uploaded file
+      autoUpdater.artifactName = 'Algerian.Travel.Agency-${version}.Setup.exe';
+      
+      // Use dev update config only when not packaged
+      autoUpdater.forceDevUpdateConfig = !app.isPackaged;
+      
       {
         // Ensure no caching and add auth if available
         const headers = { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0' };
@@ -50,10 +57,6 @@ class AutoUpdaterService extends EventEmitter {
     if (autoUpdater.logger.transports && autoUpdater.logger.transports.file) {
       autoUpdater.logger.transports.file.level = 'debug';
     }
-    
-    // Force debug mode in development
-    process.env.ELECTRON_IS_DEV = '1';
-    autoUpdater.forceDevUpdateConfig = true;
       
       console.log('Auto-updater configured:', {
         provider: 'github',
@@ -421,13 +424,13 @@ class AutoUpdaterService extends EventEmitter {
 
   // Check for updates automatically (called on app startup)
   autoCheckForUpdates() {
-    // Only auto-check in production
-    if (app.isPackaged) {
+    // Force auto-check for testing (normally only in production)
+    // if (app.isPackaged) {
       // Delay the check to ensure app is fully loaded
       setTimeout(() => {
         this.checkForUpdates().catch(console.error);
-      }, 10000); // Check after 10 seconds
-    }
+      }, 3000); // Check after 3 seconds for faster testing
+    // }
   }
 
   // Internal: start stall watcher

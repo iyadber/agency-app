@@ -11,6 +11,8 @@ const CustomerDetailsModal = ({ isOpen, onClose, customerId }) => {
   const [error, setError] = useState(null);
   const [isExiting, setIsExiting] = useState(false);
   const [isRTL, setIsRTL] = useState(false);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
+  const [printContent, setPrintContent] = useState('');
   
   // Drag functionality state
   const [isDragging, setIsDragging] = useState(false);
@@ -125,23 +127,212 @@ const CustomerDetailsModal = ({ isOpen, onClose, customerId }) => {
   // Extract customer reservations and payments
   const reservations = customer?.reservations?.map(r => r.reservation) || [];
 
-  // Get all payments from all reservations
-  const payments = reservations.reduce((allPayments, reservation) => {
-    return allPayments.concat(
-      (reservation.payments || []).map(payment => ({
-        ...payment,
-        trip: reservation.trip,
-      }))
-    );
-  }, []);
-
   // Calculate remaining balance for a reservation
   const calculateRemainingBalance = (reservation, asOfDate = new Date().toISOString()) => {
     // Use utility to compute remaining balance as-of the given date
     return computeRemainingBalance(reservation, asOfDate);
   };
 
+  // Get all payments from all reservations
+  const payments = reservations.reduce((allPayments, reservation) => {
+    return allPayments.concat(
+      (reservation.payments || []).map(payment => ({
+        ...payment,
+        trip: reservation.trip,
+        adjusted_price: reservation.adjusted_price,
+        payment_status: reservation.payment_status,
+        remaining_balance: calculateRemainingBalance(reservation)
+      }))
+    );
+  }, []);
+
+  // Handle printing customer payments
+  const handlePrintPayments = () => {
+    if (!payments || payments.length === 0) return;
+
+    const fPrice = (price) => formatCurrencySync(price);
+    const fDate = (d) => formatDateSync(d);
+
+    const tableRows = reservations.map(reservation => {
+      const resPayments = (reservation.payments || [])
+        .filter(p => p.verification_status !== 'rejected')
+        .sort((a, b) => new Date(a.payment_date) - new Date(b.payment_date));
+      
+      if (resPayments.length === 0) return '';
+      
+      const rowSpan = resPayments.length;
+      const tripLocation = reservation.trip?.location || '-';
+      const adjPrice = fPrice(reservation.adjusted_price);
+      const status = t('reservation.status.' + reservation.payment_status);
+      const remaining = fPrice(calculateRemainingBalance(reservation));
+      
+      return resPayments.map((payment, index) => {
+        if (index === 0) {
+          return `
+            <tr>
+              <td rowspan="${rowSpan}">${tripLocation}</td>
+              <td rowspan="${rowSpan}">${adjPrice}</td>
+              <td rowspan="${rowSpan}">${status}</td>
+              <td class="amount-cell">${fPrice(payment.amount)}</td>
+              <td rowspan="${rowSpan}">${remaining}</td>
+              <td>${fDate(payment.payment_date)}</td>
+              <td>${payment.recipe_number || '-'}</td>
+            </tr>
+          `;
+        } else {
+          return `
+            <tr>
+              <td class="amount-cell">${fPrice(payment.amount)}</td>
+              <td>${fDate(payment.payment_date)}</td>
+              <td>${payment.recipe_number || '-'}</td>
+            </tr>
+          `;
+        }
+      }).join('');
+    }).join('');
+
+    const totalAmount = payments.reduce((sum, p) => sum + parseFloat(p.amount || 0), 0);
+
+    const content = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>تاريخ دفوعات الزبون ${customer.name} ${customer.surname}</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;600;700&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Noto Kufi Arabic', 'Segoe UI', Tahoma, sans-serif; font-size: 12px; color: #1a1a1a; background: #fff; direction: rtl; }
+    .page { max-width: 210mm; margin: 0 auto; padding: 15mm; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .header h1 { font-size: 20px; font-weight: 700; color: #1e3a5f; margin-bottom: 5px; }
+    .header .sub { font-size: 14px; color: #555; }
+    table.main { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+    table.main th, table.main td { border: 1.5px solid #333; padding: 8px; text-align: center; vertical-align: middle; }
+    table.main th { background: #e8eef4; font-weight: 700; font-size: 12px; color: #1e3a5f; }
+    table.main td { font-size: 11px; }
+    table.main tr:nth-child(even) { background: #f8f9fb; }
+    table.main .amount-cell { font-weight: 700; }
+    table.main .total-row { background: #d6e4f0 !important; font-weight: 700; font-size: 13px; }
+    .footer { margin-top: 30px; text-align: center; font-size: 10px; color: #888; border-top: 1px solid #ddd; padding-top: 10px; }
+    @media print {
+      .page { padding: 5mm; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <h1>تاريخ الدفوعات</h1>
+      <div class="sub">الزبون: ${customer.name} ${customer.surname}</div>
+    </div>
+
+    <table class="main">
+      <thead>
+        <tr>
+          <th>الرحلة</th>
+          <th>السعر المعدل</th>
+          <th>حالة الدفع</th>
+          <th>المبلغ</th>
+          <th>المتبقي</th>
+          <th>تاريخ الدفع</th>
+          <th>رقم الوصل</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${tableRows}
+        <tr class="total-row">
+          <td colspan="3">المجموع</td>
+          <td class="amount-cell">${fPrice(totalAmount)}</td>
+          <td colspan="3"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer">
+      طبع في: ${new Date().toLocaleDateString('ar-DZ')} في ${new Date().toLocaleTimeString('ar-DZ')} • نظام إدارة الوكالة
+    </div>
+  </div>
+</body>
+</html>`;
+
+    setPrintContent(content);
+    setShowPrintPreview(true);
+  };
+
+  // Handle actual printing
+  const handlePrint = () => {
+    const printWindow = window.open('', '_blank', 'width=800,height=600');
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+    
+    // Wait for content to load then print
+    printWindow.onload = () => {
+      printWindow.print();
+      printWindow.close();
+    };
+  };
+
   return (
+    <>
+      {/* Print Preview Modal */}
+      {showPrintPreview && (
+        <div className="fixed inset-0 z-[60] overflow-y-auto flex items-center justify-center bg-black bg-opacity-50" aria-labelledby="print-preview-title" role="dialog" aria-modal="true">
+          <div className="relative w-full max-w-4xl mx-4 my-8 bg-white dark:bg-gray-800 rounded-xl shadow-xl">
+            {/* Preview Header */}
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-600">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white" id="print-preview-title">
+                {t('common.printPreview')} - {customer?.name} {customer?.surname}
+              </h3>
+              <button
+                type="button"
+                className="rounded-full bg-transparent text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 focus:outline-none p-1.5 transition-colors duration-200"
+                onClick={() => setShowPrintPreview(false)}
+                aria-label="Close preview"
+              >
+                <svg className="h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {/* Preview Content */}
+            <div className="p-4 max-h-[70vh] overflow-y-auto">
+              <div className="bg-gray-100 dark:bg-gray-700 rounded-lg p-4">
+                <iframe
+                  srcDoc={printContent}
+                  className="w-full h-[500px] border-0 rounded"
+                  title="Print Preview"
+                />
+              </div>
+            </div>
+
+            {/* Preview Footer */}
+            <div className="flex items-center justify-end gap-3 p-4 border-t border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-gray-700">
+              <button
+                type="button"
+                className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-colors duration-200"
+                onClick={() => setShowPrintPreview(false)}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                className="px-4 py-2 text-sm font-medium text-white bg-primary-600 border border-transparent rounded-md hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 transition-colors duration-200 flex items-center gap-2"
+                onClick={() => {
+                  handlePrint();
+                  setShowPrintPreview(false);
+                }}
+              >
+                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                </svg>
+                {t('common.print')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     <div 
       className="fixed sticky inset-0 z-50 overflow-y-auto flex items-center justify-center" 
       style={{ overflow : "visible" }}
@@ -396,9 +587,22 @@ const CustomerDetailsModal = ({ isOpen, onClose, customerId }) => {
                 {/* Payments */}
                 {activeTab === 'payments' && (
                   <div>
-                    <h4 className="text-base font-semibold mb-3 text-gray-900 dark:text-white">
-                      {t('customer.paymentHistory')} ({payments.length})
-                    </h4>
+                    <div className="flex justify-between items-center mb-3">
+                      <h4 className="text-base font-semibold text-gray-900 dark:text-white">
+                        {t('customer.paymentHistory')} ({payments.length})
+                      </h4>
+                      {payments.length > 0 && (
+                        <button
+                          onClick={handlePrintPayments}
+                          className={`inline-flex items-center px-3 py-1.5 border border-transparent text-sm font-medium rounded-md text-primary-700 bg-primary-100 hover:bg-primary-200 dark:text-primary-200 dark:bg-primary-900 dark:hover:bg-primary-800 transition-colors ${isRTL ? 'ml-2' : 'mr-2'}`}
+                        >
+                          <svg className={`w-4 h-4 ${isRTL ? 'ml-1.5' : 'mr-1.5'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+                          </svg>
+                          طباعة
+                        </button>
+                      )}
+                    </div>
 
                     {payments.length > 0 ? (
                       <div className="overflow-x-auto">
@@ -476,6 +680,7 @@ const CustomerDetailsModal = ({ isOpen, onClose, customerId }) => {
         </div>
       </div>
     </div>
+    </>
   );
 };
 

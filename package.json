@@ -1,7 +1,7 @@
 {
   "name": "agency-app",
   "productName": "Algerian Travel Agency",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "description": "Travel Agency Desktop Application for managing customers, trips, reservations, and payments",
   "main": "src/main/main.js",
   "scripts": {
@@ -11,6 +11,7 @@
     "package": "electron-forge package",
     "make": "electron-forge make",
     "publish": "npm run build && electron-forge publish",
+    "build:win": "npm run build && electron-builder --win && powershell -Command \"Remove-Item -Recurse -Force release/win-unpacked -ErrorAction SilentlyContinue; Remove-Item -Force release/builder-effective-config.yaml -ErrorAction SilentlyContinue\"",
     "lint": "eslint --ext .ts,.tsx,.js,.jsx src",
     "test": "jest",
     "db:migrate": "prisma migrate dev",
@@ -44,6 +45,7 @@
     "i18next": "^23.10.0",
     "jspdf": "^3.0.1",
     "jspdf-autotable": "^5.0.2",
+    "lucide-react": "^1.27.0",
     "react": "^18.2.0",
     "react-calendar": "^6.0.0",
     "react-chartjs-2": "^5.3.0",
@@ -84,6 +86,7 @@
     "concurrently": "^9.2.0",
     "css-loader": "^7.1.2",
     "electron": "37.2.3",
+    "electron-builder": "^26.15.3",
     "eslint": "^8.57.0",
     "eslint-plugin-react": "^7.34.1",
     "html-webpack-plugin": "^5.6.3",

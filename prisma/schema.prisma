@@ -20,6 +20,53 @@ model Customer {
   updated_at      DateTime?             @updatedAt
   deleted_at      DateTime?
   reservations    ReservationCustomer[]
+  agentLinks      AgentCustomer[]
+  invoiceLinks    AgentInvoiceCustomer[]
+}
+
+model Agent {
+  id            Int             @id @default(autoincrement())
+  name          String
+  phone         String?
+  email         String?
+  address       String?
+  notes         String?
+  creation_date DateTime        @default(now())
+  updated_at    DateTime?       @updatedAt
+  deleted_at    DateTime?
+  customers     AgentCustomer[]
+  invoices      AgentInvoice[]
+  reservations  Reservation[]
+}
+
+model AgentCustomer {
+  agent_id    Int
+  customer_id Int
+  agent       Agent    @relation(fields: [agent_id], references: [id], onDelete: Cascade)
+  customer    Customer @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@id([agent_id, customer_id])
+}
+
+model AgentInvoice {
+  id             Int                    @id @default(autoincrement())
+  agent_id       Int
+  invoice_number String                 @unique
+  discount_type  String                 @default("percent") // "percent" or "amount"
+  discount_value Float                  @default(0)
+  notes          String?
+  creation_date  DateTime               @default(now())
+  agent          Agent                  @relation(fields: [agent_id], references: [id], onDelete: Cascade)
+  customers      AgentInvoiceCustomer[]
+}
+
+model AgentInvoiceCustomer {
+  invoice_id  Int
+  customer_id Int
+  invoice     AgentInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  customer    Customer     @relation(fields: [customer_id], references: [id], onDelete: Cascade)
+
+  @@id([invoice_id, customer_id])
 }
 
 model Trip {
@@ -46,6 +93,7 @@ model Trip {
 model Reservation {
   id                        Int                   @id @default(autoincrement())
   trip_id                   Int
+  agent_id                  Int?
   reservation_date          DateTime              @default(now())
   adjusted_price            Float
   payment_type              String
@@ -61,6 +109,7 @@ model Reservation {
   deleted_at                DateTime?
   payments                  Payment[]
   trip                      Trip                  @relation(fields: [trip_id], references: [id], onDelete: Cascade)
+  agent                     Agent?                @relation(fields: [agent_id], references: [id], onDelete: SetNull)
   customers                 ReservationCustomer[]
   scheduled_payments        ScheduledPayment[]
 }

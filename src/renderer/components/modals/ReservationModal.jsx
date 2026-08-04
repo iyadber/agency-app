@@ -26,6 +26,7 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
   // Data states
   const [trips, setTrips] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [agents, setAgents] = useState([]);
   const [selectedTrip, setSelectedTrip] = useState(null);
   const [selectedCustomers, setSelectedCustomers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -41,6 +42,7 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
   // Form data
   const [formData, setFormData] = useState({
     trip_id: '',
+    agent_id: '',
     customer_ids: [],
     adjusted_price: 0,
     original_price: 0,
@@ -137,6 +139,7 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
             const data = response.data;
             setFormData({
               trip_id: data.trip_id,
+              agent_id: data.agent_id || '',
               customer_ids: data.customers.map(c => c.customer_id),
               adjusted_price: data.adjusted_price,
               original_price: data.trip.price,
@@ -169,11 +172,12 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
     }
   }, [reservation, showError, t]);
   
-  // Load trips and customers on modal open
+  // Load trips, customers, and agents on modal open
   useEffect(() => {
     if (isOpen) {
       fetchTrips();
       fetchCustomers();
+      fetchAgents();
     }
   }, [isOpen]);
 
@@ -233,6 +237,17 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
       showError(err.message || t('common.error'));
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchAgents = async () => {
+    try {
+      const response = await window.api.agents.getAll();
+      if (response.success) {
+        setAgents(response.data);
+      }
+    } catch (err) {
+      console.error('Error fetching agents:', err);
     }
   };
   
@@ -434,6 +449,7 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
       // Prepare data for API
       const reservationData = {
         trip_id: formData.trip_id,
+        agent_id: formData.agent_id ? parseInt(formData.agent_id, 10) : null,
         adjusted_price: formData.adjusted_price,
         payment_type: formData.payment_type,
         notes: formData.notes,
@@ -486,6 +502,7 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
     setSelectedCustomers([]);
     setFormData({
       trip_id: '',
+      agent_id: '',
       customer_ids: [],
       adjusted_price: 0,
       original_price: 0,
@@ -992,6 +1009,25 @@ const ReservationModal = ({ isOpen, onClose, reservation = null }) => {
                   />
                 </div>
                 
+                {/* Agent (Intermediary) Selection */}
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-white">
+                    🤝 {t('agent.title', 'العميل / الوسيط')} ({t('common.optional', 'اختياري')})
+                  </label>
+                  <select
+                    className="block w-full rounded-md border border-gray-300 bg-white p-2 text-gray-900 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-700 dark:text-white font-medium"
+                    value={formData.agent_id}
+                    onChange={(e) => setFormData(prev => ({ ...prev, agent_id: e.target.value }))}
+                  >
+                    <option value="">-- {t('agent.noAgent', 'بدون وسيط (حجز مباشر)')} --</option>
+                    {agents.map(ag => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.name} {ag.phone ? `(${ag.phone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Payment type */}
                 <div>
                   <label className="mb-2 block text-sm font-medium text-gray-700 dark:text-white">

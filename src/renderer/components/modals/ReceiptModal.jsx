@@ -25,13 +25,13 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
   const [isPrinting, setIsPrinting] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [allPayments, setAllPayments] = useState([]); // Store all payments for consistent calculation
-  
+
   // Drag functionality state
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [initialMousePos, setInitialMousePos] = useState({ x: 0, y: 0 });
   const [modalPosition, setModalPosition] = useState({ x: 0, y: 0 });
-  
+
   // Company information state
   const [companyInfo, setCompanyInfo] = useState({
     name: COMPANY_INFO.name,
@@ -41,7 +41,7 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
     email: COMPANY_INFO.email,
     website: COMPANY_INFO.website
   });
-  
+
   // Receipt preferences state
   const [receiptPreferences, setReceiptPreferences] = useState({
     autoPrint: false,
@@ -149,17 +149,17 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
   });
 
 
-  
+
   // Handle printing - Simple print function
   const handlePrint = () => {
     if (!receiptRef.current || isPrinting) return;
-    
+
     setIsPrinting(true);
-    
+
     // Create a new window for printing
     const printWindow = window.open('', '_blank');
     const receiptHTML = receiptRef.current.innerHTML;
-    
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html dir="rtl">
@@ -216,10 +216,10 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
         </body>
       </html>
     `);
-    
+
     printWindow.document.close();
     printWindow.focus();
-    
+
     // Print after a short delay to ensure content is loaded
     setTimeout(() => {
       printWindow.print();
@@ -227,13 +227,13 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
       setIsPrinting(false);
     }, 250);
   };
-  
+
   // Handle download as PDF - Simple PDF download
   const handleDownloadPDF = () => {
     if (!receiptRef.current || isGeneratingPDF) return;
-    
+
     setIsGeneratingPDF(true);
-    
+
     // Show instructions for PDF download
     const userConfirmed = window.confirm(
       'To save as PDF:\n\n' +
@@ -242,16 +242,16 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
       '3. Click Save\n\n' +
       'Continue?'
     );
-    
+
     if (!userConfirmed) {
       setIsGeneratingPDF(false);
       return;
     }
-    
+
     // Create a new window optimized for PDF
     const pdfWindow = window.open('', '_blank');
     const receiptHTML = receiptRef.current.innerHTML;
-    
+
     pdfWindow.document.write(`
       <!DOCTYPE html>
       <html dir="rtl">
@@ -318,9 +318,9 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
         </body>
       </html>
     `);
-    
+
     pdfWindow.document.close();
-    
+
     // Reset loading state after a delay
     setTimeout(() => {
       setIsGeneratingPDF(false);
@@ -330,7 +330,7 @@ const ReceiptModal = ({ isOpen, onClose, payment }) => {
   // Handle copy receipt details to clipboard
   const handleCopyToClipboard = async () => {
     if (!payment) return;
-    
+
     const receiptText = `
 Receipt #${payment.id}
 Date: ${new Date(payment.payment_date).toLocaleDateString()}
@@ -353,7 +353,7 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
   // Handle email receipt
   const handleEmailReceipt = async () => {
     if (!emailAddress || !payment) return;
-    
+
     setIsSending(true);
     try {
       // This would typically call an API to send the email
@@ -474,7 +474,7 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
     if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select') || e.target.closest('textarea')) {
       return; // Don't start drag if clicking on interactive elements
     }
-    
+
     setIsDragging(true);
     setInitialMousePos({ x: e.clientX, y: e.clientY });
     setDragOffset({ x: modalPosition.x, y: modalPosition.y });
@@ -483,10 +483,10 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
 
   const handleMouseMove = useCallback((e) => {
     if (!isDragging) return;
-    
+
     const deltaX = e.clientX - initialMousePos.x;
     const deltaY = e.clientY - initialMousePos.y;
-    
+
     setModalPosition({
       x: dragOffset.x + deltaX,
       y: dragOffset.y + deltaY
@@ -502,7 +502,7 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
     if (isDragging) {
       document.addEventListener('mousemove', handleMouseMove);
       document.addEventListener('mouseup', handleMouseUp);
-      
+
       return () => {
         document.removeEventListener('mousemove', handleMouseMove);
         document.removeEventListener('mouseup', handleMouseUp);
@@ -546,13 +546,13 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
     { id: 'compact', name: t('receipt.templates.compact'), description: t('receipt.templates.compactDescription') },
     { id: 'custom', name: t('receipt.templates.custom'), description: t('receipt.templates.customDescription') },
   ];
-  
+
   // Early return if modal is not open or payment is not provided
   if (!isOpen || !payment) return null;
-  
+
   return (
     <div className="fixed sticky inset-0 z-50 overflow-y-auto inline" aria-labelledby="modal-title" role="dialog" aria-modal="true">
-      
+
       <div className="relative z-10 w-full max-w-2xl px-4 my-8 mx-auto"
         style={{
           transform: `translate(${modalPosition.x}px, ${modalPosition.y}px)`,
@@ -573,8 +573,8 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
               </div>
               <div>
                 <h3 className="text-xl font-bold" id="modal-title">
-              {t('receipt.view')}
-            </h3>
+                  {t('receipt.view')}
+                </h3>
                 <p className="text-sm opacity-90">
                   Receipt #{payment.id} - {new Date(payment.payment_date).toLocaleDateString()}
                 </p>
@@ -602,11 +602,10 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
                 <button
                   key={tab.id}
                   onClick={() => setViewMode(tab.id)}
-                  className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    viewMode === tab.id
+                  className={`flex items-center space-x-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${viewMode === tab.id
                       ? 'bg-white dark:bg-gray-800 text-green-600 dark:text-green-400 shadow-sm'
                       : 'text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-600'
-                  }`}
+                    }`}
                 >
                   <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={tab.icon} />
@@ -623,21 +622,21 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
             <div className="flex-1 overflow-hidden">
               {viewMode === 'preview' && (
                 <div className="h-full flex flex-col">
-                  
+
                   {/* Receipt preview - scaled down to fit */}
                   <div className="flex-1 bg-gray-100 dark:bg-gray-900 p-4 overflow-auto">
                     <div className="bg-white rounded-lg shadow-lg mx-auto" style={{ transform: 'scale(0.6)', transformOrigin: 'top center' }}>
-                                <PaymentReceipt 
-                    ref={receiptRef}
-                    payment={payment} 
-                    allPayments={allPayments}
-                    companyInfo={companyInfo}
-                    template={selectedTemplate}
-                    preferences={receiptPreferences}
-                    customSettings={customSettings}
-                  />
-            </div>
-          </div>
+                      <PaymentReceipt
+                        ref={receiptRef}
+                        payment={payment}
+                        allPayments={allPayments}
+                        companyInfo={companyInfo}
+                        template={selectedTemplate}
+                        preferences={receiptPreferences}
+                        customSettings={customSettings}
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -645,21 +644,20 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
                 <div className="p-6 h-full overflow-y-auto">
                   <div className="mx-auto">
                     <h4 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">{t('receipt.receiptSettings')}</h4>
-                    
+
                     <div className="space-y-8">
                       {/* Template selection */}
                       <div className="bg-white dark:bg-gray-800 p-6 rounded-lg border border-gray-200 dark:border-gray-700">
                         <h5 className="text-lg font-medium text-gray-900 dark:text-white mb-4">{t('receipt.templateSelection')}</h5>
-                        
+
                         <div className="grid grid-cols-1 gap-4">
                           {templates.map((template) => (
                             <div
                               key={template.id}
-                              className={`p-4 rounded-lg border-2 cursor-pointer transition-colors ${
-                                selectedTemplate === template.id
+                              className={`p-4 rounded-lg border-2 cursor-pointer transition-colors ${selectedTemplate === template.id
                                   ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
                                   : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
-                              }`}
+                                }`}
                               onClick={() => setSelectedTemplate(template.id)}
                             >
                               <h6 className="font-medium text-gray-900 dark:text-white">{template.name}</h6>
@@ -672,7 +670,7 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
                       {/* Company information */}
                       <div className="bg-white dark:bg-gray-800 p-6 rounded-lg border border-gray-200 dark:border-gray-700">
                         <h5 className="text-lg font-medium text-gray-900 dark:text-white mb-4">{t('receipt.companyInformation')}</h5>
-                        
+
                         <div className="grid grid-cols-1 gap-4">
                           <div>
                             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
@@ -726,11 +724,10 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
                               type="email"
                               value={companyInfo.email}
                               onChange={(e) => handleCompanyInfoChange('email', e.target.value)}
-                              className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${
-                                companyInfo.email && !isValidEmail(companyInfo.email)
+                              className={`w-full px-3 py-2 border rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white ${companyInfo.email && !isValidEmail(companyInfo.email)
                                   ? 'border-red-300 dark:border-red-600 focus:ring-red-500 focus:border-red-500'
                                   : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500 focus:border-blue-500'
-                              }`}
+                                }`}
                               placeholder="company@example.com"
                             />
                             {companyInfo.email && !isValidEmail(companyInfo.email) && (
@@ -757,44 +754,44 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
                       {/* Receipt preferences */}
                       <div className="bg-white dark:bg-gray-800 p-6 rounded-lg border border-gray-200 dark:border-gray-700">
                         <h5 className="text-lg font-medium text-gray-900 dark:text-white mb-4">{t('receipt.receiptPreferences')}</h5>
-                        
+
                         <div className="space-y-4">
                           <div className="flex items-center justify-between">
                             <div>
                               <h6 className="text-sm font-medium text-gray-900 dark:text-white">{t('receipt.autoPrintAfterPayment')}</h6>
                               <p className="text-sm text-gray-600 dark:text-gray-300">{t('receipt.autoPrintDescription')}</p>
                             </div>
-                            <input 
-                              type="checkbox" 
+                            <input
+                              type="checkbox"
                               checked={receiptPreferences.autoPrint}
                               onChange={(e) => handlePreferenceChange('autoPrint', e.target.checked)}
-                              className="h-4 w-4 text-green-600" 
+                              className="h-4 w-4 text-green-600"
                             />
                           </div>
-                          
+
                           <div className="flex items-center justify-between">
                             <div>
                               <h6 className="text-sm font-medium text-gray-900 dark:text-white">{t('receipt.includeQRCode')}</h6>
                               <p className="text-sm text-gray-600 dark:text-gray-300">{t('receipt.includeQRCodeDescription')}</p>
                             </div>
-                            <input 
-                              type="checkbox" 
+                            <input
+                              type="checkbox"
                               checked={receiptPreferences.includeQRCode}
                               onChange={(e) => handlePreferenceChange('includeQRCode', e.target.checked)}
-                              className="h-4 w-4 text-green-600" 
+                              className="h-4 w-4 text-green-600"
                             />
                           </div>
-                          
+
                           <div className="flex items-center justify-between">
                             <div>
                               <h6 className="text-sm font-medium text-gray-900 dark:text-white">{t('receipt.showPaymentTerms')}</h6>
                               <p className="text-sm text-gray-600 dark:text-gray-300">{t('receipt.showPaymentTermsDescription')}</p>
                             </div>
-                            <input 
-                              type="checkbox" 
+                            <input
+                              type="checkbox"
                               checked={receiptPreferences.showPaymentTerms}
                               onChange={(e) => handlePreferenceChange('showPaymentTerms', e.target.checked)}
-                              className="h-4 w-4 text-green-600" 
+                              className="h-4 w-4 text-green-600"
                             />
                           </div>
                         </div>
@@ -804,7 +801,7 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
                       {selectedTemplate === 'custom' && (
                         <div className="bg-white dark:bg-gray-800 p-6 rounded-lg border border-gray-200 dark:border-gray-700">
                           <h5 className="text-lg font-medium text-gray-900 dark:text-white mb-6">{t('receipt.customTemplateSettings')}</h5>
-                          
+
                           <div className="space-y-6">
                             {/* Layout Settings */}
                             <div className="border-b border-gray-200 dark:border-gray-700 pb-6">
@@ -1304,7 +1301,7 @@ ${payment.reference_number ? `Reference: ${payment.reference_number}` : ''}
               >
                 {t('common.close')}
               </button>
-              
+
               <button
                 type="button"
                 disabled={isGeneratingPDF}
