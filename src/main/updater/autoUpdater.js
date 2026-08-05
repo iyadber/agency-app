@@ -30,7 +30,7 @@ class AutoUpdaterService extends EventEmitter {
       // Use app-update.yml (and dev-app-update.yml in dev) + GH_TOKEN instead of deprecated setFeedURL
       const owner = 'iyadber';
       const repo = 'agency-app';
-      const token = 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK';
+      const token = process.env.GH_TOKEN || null;
 
       // Configure updater settings
       autoUpdater.autoDownload = process.env.UPDATE_DOWNLOAD_AUTO === 'true' ? true : false; // Don't auto-download by default
@@ -45,8 +45,8 @@ class AutoUpdaterService extends EventEmitter {
       autoUpdater.forceDevUpdateConfig = !app.isPackaged;
       
       {
-        // Ensure no caching and add auth if available
-        const headers = { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0' };
+        // Avoid Cache-Control headers as they cause 429 Too Many Requests on GitHub CDN
+        const headers = {};
         if (token) headers.Authorization = `token ${token}`;
         autoUpdater.requestHeaders = headers;
       }

@@ -5,7 +5,7 @@ class GitHubReleasesService {
   constructor() {
     this.owner = 'iyadber';
     this.repo = 'agency-app';
-    this.token = 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK';
+    this.token = process.env.GH_TOKEN || null;
     this.baseURL = 'https://api.github.com';
     
     console.log('GitHub Releases Service initialized:', {
