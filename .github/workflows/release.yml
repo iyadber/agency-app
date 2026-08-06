@@ -31,10 +31,19 @@ jobs:
       - name: Build Webpack renderer bundle
         run: npm run build
 
-      - name: Build Electron app and publish to GitHub Releases
+      - name: Build Electron app
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --win --publish always
+        run: npx electron-builder --win --publish never
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
 
       - name: Upload EXE as Action Artifact
         uses: actions/upload-artifact@v4
