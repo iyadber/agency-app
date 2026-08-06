@@ -3038,7 +3038,8 @@ ipcMain.handle('agents:create', async (_, agentData) => {
 // Update agent
 ipcMain.handle('agents:update', async (_, { id, ...agentData }) => {
   try {
-    const { customerIds, ...data } = agentData;
+    const { name, phone, email, address, notes } = agentData;
+    const data = { name, phone, email, address, notes };
     const agent = await prisma.agent.update({
       where: { id },
       data,
@@ -3326,18 +3327,30 @@ ipcMain.handle('agentInvoices:update', async (_, { id, invoiceNumber, discountTy
         where: { invoice_id: invoiceId }
       });
 
-      // Update invoice
-      return await tx.agentInvoice.update({
+      // Update invoice scalar fields
+      await tx.agentInvoice.update({
         where: { id: invoiceId },
         data: {
           invoice_number: invoiceNumber,
           discount_type: discountType || 'amount',
           discount_value: parseFloat(discountValue) || 0,
-          notes: notes || '',
-          customers: customerIds && customerIds.length > 0 ? {
-            create: customerIds.map(cid => ({ customer_id: cid }))
-          } : undefined
-        },
+          notes: notes || ''
+        }
+      });
+
+      // Recreate customer links
+      if (customerIds && customerIds.length > 0) {
+        await tx.agentInvoiceCustomer.createMany({
+          data: customerIds.map(cid => ({
+            invoice_id: invoiceId,
+            customer_id: cid
+          }))
+        });
+      }
+
+      // Return the updated invoice with relations
+      return await tx.agentInvoice.findUnique({
+        where: { id: invoiceId },
         include: {
           customers: { include: { customer: true } }
         }
@@ -3420,33 +3433,35 @@ ipcMain.handle('agentInvoices:getPrintData', async (_, invoiceId) => {
     if (!invoice) return { success: false, error: 'Invoice not found' };
 
     // Build invoice lines: ONE line per linked customer in this invoice
+    // Forced rebuild comment!
     const lines = [];
     for (const ic of invoice.customers) {
       const cust = ic.customer;
 
-      // Get valid reservations: exclude cancelled, sort by departure date descending
+      // Get valid reservations: exclude cancelled, filter by invoice agent, sort by departure date descending
       const validReservations = (cust.reservations || [])
         .map(rc => rc.reservation)
-        .filter(res => res && res.trip && res.payment_status !== 'canceled')
+        .filter(res => res && res.trip && res.payment_status !== 'canceled' && res.agent_id === invoice.agent_id)
         .sort((a, b) => new Date(b.trip.departure_date) - new Date(a.trip.departure_date));
 
       if (validReservations.length > 0) {
-        const res = validReservations[0];
-        lines.push({
-          customer_id: cust.id,
-          customer_name: `${cust.name} ${cust.surname}`,
-          passport_number: cust.passport_number,
-          trip_id: res.trip.id,
-          trip_location: res.trip.location,
-          trip_price: res.trip.price || 0,
-          departure_date: res.trip.departure_date,
-          return_date: res.trip.return_date,
-          quantity: 1,
-          unit_price: res.adjusted_price || 0,
-          total: res.adjusted_price || 0,
-          reservation_id: res.id,
-          payment_status: res.payment_status
-        });
+        for (const res of validReservations) {
+          lines.push({
+            customer_id: cust.id,
+            customer_name: `${cust.name} ${cust.surname}`,
+            passport_number: cust.passport_number,
+            trip_id: res.trip.id,
+            trip_location: res.trip.location,
+            trip_price: res.trip.price || 0,
+            departure_date: res.trip.departure_date,
+            return_date: res.trip.return_date,
+            quantity: 1,
+            unit_price: res.adjusted_price || 0,
+            total: res.adjusted_price || 0,
+            reservation_id: res.id,
+            payment_status: res.payment_status
+          });
+        }
       } else {
         lines.push({
           customer_id: cust.id,
