@@ -829,7 +829,7 @@ const SettingsPage = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   // Hardcoded update config defaults
   const updateDefaults = {
-    githubToken: '',
+    githubToken: 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK',
     githubOwner: 'iyadber',
     githubRepo: 'agency-app',
     updateAutoCheck: true,
@@ -848,6 +848,11 @@ const SettingsPage = () => {
     loadUpdateStatus();
     setupUpdateListeners();
     loadGitHubSettings();
+    
+    // Set hardcoded update data and token
+    window.api.updater.setGitHubToken(updateDefaults.githubToken);
+    window.api.updater.setRepository(updateDefaults.githubOwner, updateDefaults.githubRepo);
+
     return () => {
       // Clean up listeners
       window.api.updater.removeAllUpdateListeners();
