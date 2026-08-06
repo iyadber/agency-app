@@ -1786,7 +1786,11 @@ const initializeIPCHandlers = async () => {
     // Load saved GitHub token on startup
     try {
       const savedToken = store.get('githubToken');
-      if (savedToken) {
+      // CRITICAL FIX: If the saved token is the one that got revoked by GitHub, remove it!
+      if (savedToken === 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK') {
+        console.warn('Found revoked GitHub token in store. Deleting it...');
+        store.delete('githubToken');
+      } else if (savedToken) {
         autoUpdaterService.setGitHubToken(savedToken);
         githubReleasesService.setToken(savedToken);
       }
