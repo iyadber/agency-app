@@ -38,17 +38,21 @@ class AutoUpdaterService extends EventEmitter {
       autoUpdater.disableWebInstaller = true; // Force full installer (avoid web installer) to get progress events
       autoUpdater.disableDifferentialDownload = false; // Enable blockmap differential downloads (download changed parts only)
       
-      // Set the correct artifact name to match the actual uploaded file
-      autoUpdater.artifactName = 'Algerian.Travel.Agency-${version}.Setup.exe';
+      // Remove invalid artifactName property (not supported by electron-updater at runtime)
       
       // Use dev update config only when not packaged
       autoUpdater.forceDevUpdateConfig = !app.isPackaged;
       
-      {
-        // Avoid Cache-Control headers as they cause 429 Too Many Requests on GitHub CDN
-        const headers = {};
-        if (token) headers.Authorization = `token ${token}`;
-        autoUpdater.requestHeaders = headers;
+      // Properly configure provider with token to support differential downloads
+      // Forcing requestHeaders breaks AWS S3 redirects for range requests
+      if (token) {
+        autoUpdater.setFeedURL({
+          provider: 'github',
+          owner: owner,
+          repo: repo,
+          private: true,
+          token: token
+        });
       }
       
     // Enable DETAILED logging for development/debugging
@@ -331,8 +335,14 @@ class AutoUpdaterService extends EventEmitter {
   // Set GitHub token for private repository access
   setGitHubToken(token) {
     if (token) {
-      // Use request headers; feed URL comes from app-update.yml
-      autoUpdater.requestHeaders = { Authorization: `token ${token}` };
+      // Use setFeedURL to configure the token properly so electron-updater handles S3 redirects
+      autoUpdater.setFeedURL({
+        provider: 'github',
+        owner: process.env.GITHUB_OWNER || 'iyadber',
+        repo: process.env.GITHUB_REPO || 'agency-app',
+        private: true,
+        token: token
+      });
       console.log('GitHub token updated for auto-updater:', {
         provider: 'github',
         owner: process.env.GITHUB_OWNER || 'iyadber',

@@ -11,7 +11,7 @@ updateUrl: https://github.com/iyadber/agency-app/releases/latest
 # The current app version
 # This should match the version in your package.json
 # and the GitHub release tag (v1.3.0)
-currentVersion: 1.8.5
+currentVersion: 1.8.6
 # Optional: Set to true if the repository is private
 private: true
 # Optional: Set to true to use pre-releases
