@@ -829,7 +829,7 @@ const SettingsPage = () => {
   const [isUpdating, setIsUpdating] = useState(false);
   // Hardcoded update config defaults
   const updateDefaults = {
-    githubToken: 'ghp_xg8CIsm23xtkG3IPcYme44l3rYT3OI4SxCvK',
+    githubToken: '',
     githubOwner: 'iyadber',
     githubRepo: 'agency-app',
     updateAutoCheck: true,
