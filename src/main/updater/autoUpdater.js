@@ -28,8 +28,8 @@ class AutoUpdaterService extends EventEmitter {
   configureUpdater() {
     try {
       // Use app-update.yml (and dev-app-update.yml in dev) + GH_TOKEN instead of deprecated setFeedURL
-      const owner = process.env.GITHUB_OWNER || 'iyadber';
-      const repo = process.env.GITHUB_REPO || 'agency-app';
+      const owner = 'iyadber';
+      const repo = 'agency-app';
       const token = process.env.GH_TOKEN || null;
 
       // Configure updater settings
@@ -45,8 +45,8 @@ class AutoUpdaterService extends EventEmitter {
       autoUpdater.forceDevUpdateConfig = !app.isPackaged;
       
       {
-        // Ensure no caching and add auth if available
-        const headers = { 'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0' };
+        // Avoid Cache-Control headers as they cause 429 Too Many Requests on GitHub CDN
+        const headers = {};
         if (token) headers.Authorization = `token ${token}`;
         autoUpdater.requestHeaders = headers;
       }

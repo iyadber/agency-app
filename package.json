@@ -1,8 +1,8 @@
 {
   "name": "agency-app",
   "productName": "Algerian Travel Agency",
-  "version": "1.8.0",
-  "description": "Travel Agency Desktop Application for managing customers, trips, reservations, and payments",
+  "version": "1.8.4",
+  "description": "Algerian Travel Agency Management System",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron-forge start",
