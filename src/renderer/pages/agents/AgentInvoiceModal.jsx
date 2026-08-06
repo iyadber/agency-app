@@ -205,24 +205,31 @@ const InvoiceDoc = ({ invoiceData, discountType, discountValue, invoiceNumber, t
   const { agent, lines } = invoiceData;
 
   // ── Group lines by trip ──────────────────────────────────────────────────
-  const tripGroups = lines.reduce((groups, line) => {
-    const key = line.trip_id || 'no-trip';
-    if (!groups[key]) {
-      groups[key] = {
-        trip_id: line.trip_id,
+  // Group by trip first, then by unit price so they appear in one table
+  const tripsMap = lines.reduce((acc, line) => {
+    const tripId = line.trip_id || 'no-trip';
+    if (!acc[tripId]) {
+      acc[tripId] = {
+        trip_id: tripId,
         trip_location: line.trip_location,
-        trip_price: line.trip_price || 0,
         departure_date: line.departure_date,
         return_date: line.return_date,
+        priceGroups: {}
+      };
+    }
+    const unitPrice = line.unit_price || 0;
+    if (!acc[tripId].priceGroups[unitPrice]) {
+      acc[tripId].priceGroups[unitPrice] = {
+        unitPrice,
         passengers: []
       };
     }
-    groups[key].passengers.push(line);
-    return groups;
+    acc[tripId].priceGroups[unitPrice].passengers.push(line);
+    return acc;
   }, {});
-  const groupedTrips = Object.values(tripGroups);
+  const groupedTrips = Object.values(tripsMap);
 
-  const subtotal = groupedTrips.reduce((s, g) => s + (g.passengers.length * g.trip_price), 0);
+  const subtotal = lines.reduce((s, line) => s + (line.total || 0), 0);
   const safeDiscountVal = Math.max(0, discountValue || 0);
   const discountAmt = discountType === 'percent'
     ? (subtotal * Math.min(100, safeDiscountVal) / 100)
@@ -346,21 +353,21 @@ const InvoiceDoc = ({ invoiceData, discountType, discountValue, invoiceNumber, t
                   </tr>
                 </thead>
                 <tbody>
-                  {(() => {
+                  {Object.values(group.priceGroups).map((priceGroup) => {
                     rowCounter++;
-                    const passengersCount = group.passengers.length;
-                    const unitPrice = group.trip_price || 0;
+                    const passengersCount = priceGroup.passengers.length;
+                    const unitPrice = priceGroup.unitPrice;
                     const groupLineTotal = passengersCount * unitPrice;
 
                     return (
-                      <tr style={{ background: '#ffffff' }}>
+                      <tr key={unitPrice} style={{ background: '#ffffff' }}>
                         <td style={{ padding: '8px 4px', textAlign: 'center', border: '1px solid #cbd5e1', color: '#64748b', fontSize: 11 }}>
                           {rowCounter}
                         </td>
                         
                         {/* Stacked Passenger Names */}
                         <td style={{ padding: '8px 6px', textAlign: 'center', border: '1px solid #cbd5e1', fontWeight: 700, color: '#0f172a' }}>
-                          {group.passengers.map((p, idx) => (
+                          {priceGroup.passengers.map((p, idx) => (
                             <div key={idx} style={{ marginBottom: idx < passengersCount - 1 ? 4 : 0 }}>
                               {p.customer_name}
                             </div>
@@ -369,7 +376,7 @@ const InvoiceDoc = ({ invoiceData, discountType, discountValue, invoiceNumber, t
                         
                         {/* Stacked Passport Numbers */}
                         <td style={{ padding: '8px 6px', textAlign: 'center', border: '1px solid #cbd5e1', fontFamily: 'monospace', fontSize: 11, color: '#334155' }}>
-                          {group.passengers.map((p, idx) => (
+                          {priceGroup.passengers.map((p, idx) => (
                             <div key={idx} style={{ marginBottom: idx < passengersCount - 1 ? 4 : 0 }}>
                               {p.passport_number || '—'}
                             </div>
@@ -393,7 +400,7 @@ const InvoiceDoc = ({ invoiceData, discountType, discountValue, invoiceNumber, t
                         
                         {/* Payment Statuses */}
                         <td style={{ padding: '8px 4px', textAlign: 'center', border: '1px solid #cbd5e1' }}>
-                          {group.passengers.map((p, idx) => {
+                          {priceGroup.passengers.map((p, idx) => {
                             const noRes = !p.reservation_id;
                             const statusLabel = noRes ? '—' :
                               p.payment_status === 'completed' ? 'مكتمل' :
@@ -407,7 +414,7 @@ const InvoiceDoc = ({ invoiceData, discountType, discountValue, invoiceNumber, t
                         </td>
                       </tr>
                     );
-                  })()}
+                  })}
                 </tbody>
               </table>
             </div>
@@ -421,7 +428,7 @@ const InvoiceDoc = ({ invoiceData, discountType, discountValue, invoiceNumber, t
           <tbody>
             {/* Per-trip breakdown */}
             {groupedTrips.map((group) => {
-              const gt = group.passengers.length * group.trip_price;
+              const gt = Object.values(group.priceGroups).reduce((sum, pg) => sum + (pg.passengers.length * pg.unitPrice), 0);
               return (
                 <tr key={group.trip_id} style={{ background: '#f8fafc' }}>
                   <td style={{ padding: '6px 14px', border: '1px solid #cbd5e1', color: '#334155', fontWeight: 600 }}>
@@ -614,18 +621,7 @@ const AgentInvoiceModal = ({ invoiceId, onClose }) => {
 
   const getSubtotal = () => {
     if (!invoiceData) return 0;
-    const tripGroups = invoiceData.lines.reduce((groups, line) => {
-      const key = line.trip_id || 'no-trip';
-      if (!groups[key]) {
-        groups[key] = {
-          trip_price: line.trip_price || 0,
-          passengersCount: 0
-        };
-      }
-      groups[key].passengersCount++;
-      return groups;
-    }, {});
-    return Object.values(tripGroups).reduce((s, g) => s + (g.passengersCount * g.trip_price), 0);
+    return invoiceData.lines.reduce((s, line) => s + (line.total || 0), 0);
   };
   const subtotal = getSubtotal();
   const safeDiscountVal = Math.max(0, discountValue || 0);

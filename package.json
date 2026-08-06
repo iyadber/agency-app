@@ -1,7 +1,7 @@
 {
   "name": "agency-app",
   "productName": "Algerian Travel Agency",
-  "version": "1.8.7",
+  "version": "1.9.1",
   "description": "Algerian Travel Agency Management System",
   "main": "src/main/main.js",
   "scripts": {
